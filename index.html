@@ -1,0 +1,1958 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>CHRONO PIXEL RPG - v17.1 (バランス調整版)</title>
+<style>
+  :root {
+    --bg: #07090f;
+    --panel: rgba(15, 21, 36, 0.92);
+    --panel-light: #1c263e;
+    --border: #eab308;
+    --border-soft: rgba(234, 179, 8, 0.35);
+    --border-dim: #334155;
+    --text: #f8fafc;
+    --text-dim: #94a3b8;
+    --hp: #ef4444;
+    --mp: #3b82f6;
+    --exp: #14b8a6;
+    --aura: #a855f7;
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    margin: 0; padding: 0;
+  }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Hiragino Kaku Gothic ProN', Meiryo, monospace;
+    overscroll-behavior: none;
+  }
+  #app {
+    position: relative; width: 100vw; height: 100dvh;
+    display: flex; flex-direction: column; background: #070a12; overflow: hidden;
+  }
+  #stage-area {
+    position: relative; flex: 1 1 auto; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 45%, #131c2e 0%, #070a12 100%);
+    overflow: hidden;
+  }
+  canvas#game-canvas {
+    width: 100%; height: 100%; object-fit: cover;
+    image-rendering: pixelated; touch-action: none;
+  }
+
+  .px-box {
+    background: var(--panel);
+    backdrop-filter: blur(6px);
+    border: 1.5px solid var(--border-soft);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04), 0 6px 18px rgba(0,0,0,0.55);
+    border-radius: 6px;
+  }
+
+  #start-screen {
+    position: fixed; inset: 0; z-index: 300;
+    background: radial-gradient(circle at 50% 20%, #1e294b 0%, #090d18 68%, #04060b 100%);
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+  }
+  #start-screen.hidden { display: none; }
+  .start-card {
+    width: 100%; max-width: 480px; padding: 24px 22px;
+    display: flex; flex-direction: column; gap: 16px; text-align: center;
+    border-color: rgba(250, 204, 21, 0.55);
+  }
+  .start-sub { font-size: 10px; letter-spacing: 3px; color: #94a3b8; text-transform: uppercase; }
+  .start-title {
+    font-size: 22px; font-weight: 800; letter-spacing: 2px;
+    background: linear-gradient(90deg, #fde047, #fb923c, #38bdf8);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .class-mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mode-pill {
+    padding: 9px; font-family: inherit; font-weight: 700; font-size: 12px;
+    border: 1.5px solid var(--border-dim); background: #0e1424; color: var(--text-dim);
+    border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .mode-pill.active {
+    border-color: #fde047; background: linear-gradient(180deg, #273558, #182138);
+    color: #fff; box-shadow: 0 0 12px rgba(250,204,21,0.22);
+  }
+  .picker-row { display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; gap: 10px; }
+  .arrow-btn {
+    height: 56px; font-size: 18px; font-weight: 700; font-family: inherit;
+    background: #131b30; color: #fde047; border: 1.5px solid var(--border-soft);
+    border-radius: 6px; cursor: pointer;
+  }
+  .arrow-btn:hover { border-color: #fde047; background: #1c2744; }
+  .job-preview {
+    padding: 14px; background: #0b101d; border: 1.5px solid #2a3756;
+    border-radius: 6px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .job-preview svg { width: 68px; height: 68px; border-radius: 6px; }
+  .start-btn {
+    padding: 13px; font-size: 15px; font-weight: 800; letter-spacing: 2px;
+    font-family: inherit; background: linear-gradient(180deg, #facc15, #d97706);
+    color: #090d16; border: none; border-radius: 6px; cursor: pointer;
+    box-shadow: 0 4px 0 #78350f, 0 8px 20px rgba(245,158,11,0.25);
+  }
+  .start-btn:active { transform: translateY(2px); }
+
+  #hud-top {
+    position: absolute; top: calc(6px + env(safe-area-inset-top)); left: 6px; right: 6px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 6px; z-index: 12; pointer-events: none; max-width: calc(100% - 12px);
+  }
+  #hud-left { display: flex; gap: 5px; align-items: flex-start; pointer-events: auto; min-width: 0; flex: 1 1 auto; }
+  #portrait-box { width: 44px; height: 44px; padding: 2px; background: #11182c; cursor: pointer; flex-shrink: 0; overflow: hidden; }
+  #portrait-box svg { width: 100%; height: 100%; display: block; border-radius: 4px; }
+  #status-panel { padding: 5px 7px; min-width: 132px; max-width: 220px; flex: 1 1 auto; }
+  .status-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; gap: 6px; }
+  .lv-badge { background: linear-gradient(90deg, #facc15, #f59e0b); color: #090d16; padding: 1px 6px; font-size: 10px; border-radius: 999px; font-weight: 800; }
+  .bar-row { display: flex; align-items: center; gap: 5px; font-size: 9px; margin-top: 3px; }
+  .bar-label { width: 20px; font-weight: 700; }
+  .bar-track { flex: 1; height: 8px; background: #070a12; border: 1px solid #334155; border-radius: 2px; position: relative; overflow: hidden; }
+  .bar-fill { height: 100%; width: 100%; transition: width 0.12s linear; }
+  .bar-val { position: absolute; right: 3px; top: -1px; font-size: 7px; line-height: 8px; color: #fff; text-shadow: 1px 1px 0 #000; }
+  .mini-info { font-size: 9px; color: #cbd5e1; margin-top: 4px; display: flex; justify-content: space-between; gap: 6px; }
+
+  #hud-center { flex: 0 1 180px; min-width: 0; max-width: 240px; padding: 5px 8px; pointer-events: auto; align-self: center; }
+  .top-exp-label { font-size: 9px; font-weight: 700; color: #99f6e4; display: flex; justify-content: space-between; gap: 4px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: auto; flex: 0 0 auto; max-width: 112px; }
+  .hud-right-row { display: flex; gap: 3px; align-items: center; flex-wrap: nowrap; justify-content: flex-end; }
+  .hud-mini-btn {
+    padding: 3px 6px; font-size: 9px; font-weight: 700; font-family: inherit;
+    background: #141d33; color: #fde047; border: 1px solid var(--border-soft);
+    border-radius: 4px; cursor: pointer; white-space: nowrap;
+  }
+  .hud-mini-btn.auto-on { background: #166534; color: #ecfdf5; border-color: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,0.3); }
+  .hud-mini-btn.room-on { background: #0f766e; color: #f0fdfa; border-color: #5eead4; }
+  #stage-badge { padding: 2px 6px; font-size: 9px; font-weight: 700; color: #fde047; white-space: nowrap; max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
+  #minimap { width: 76px; height: 44px; max-width: 100%; background: rgba(8,12,22,0.92); border: 1.5px solid var(--border-soft); border-radius: 4px; cursor: pointer; }
+  @media (max-width: 640px) {
+    #hud-center { display: none; }
+    #status-panel { min-width: 120px; max-width: 175px; }
+    #hud-right { max-width: 92px; }
+    #minimap { width: 68px; height: 40px; }
+  }
+  #minimap.expanded { transform: scale(1.85); transform-origin: top right; z-index: 40; }
+
+  #quest-banner {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    padding: 4px 14px; font-size: 10px; font-weight: 700; z-index: 11;
+    white-space: nowrap; pointer-events: none; color: #fde68a;
+  }
+  #aura-pill {
+    position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%);
+    padding: 3px 12px; font-size: 10px; font-weight: 800; z-index: 11;
+    border-radius: 999px; background: rgba(126, 34, 206, 0.88); color: #f3e8ff;
+    border: 1px solid #d8b4fe; display: none; pointer-events: none;
+  }
+  #aura-pill.active { display: block; }
+
+  #workshop-queue-hud {
+    position: absolute; left: 8px; bottom: 8px; z-index: 12;
+    padding: 6px 10px; font-size: 10px; max-width: 290px; display: none; pointer-events: auto;
+  }
+  #workshop-queue-hud.active { display: block; }
+
+  #control-deck {
+    flex: 0 0 auto;
+    background: linear-gradient(180deg, #0d1322 0%, #060911 100%);
+    border-top: 1.5px solid var(--border-soft);
+    padding: 7px 10px calc(9px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 7px; z-index: 15;
+  }
+  #quick-btns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .ui-btn {
+    background: #12192d; color: var(--text); border: 1px solid #2b3856;
+    padding: 6px 2px; font-size: 9px; font-family: inherit; font-weight: 700;
+    cursor: pointer; border-radius: 4px; text-align: center;
+  }
+  .ui-btn:hover { border-color: var(--border-soft); background: #1a2440; }
+  .ui-btn:active { transform: translateY(1px); }
+  .ui-btn.auto-active { background: #14532d; border-color: #4ade80; color: #dcfce7; }
+
+  #pad-row { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; gap: 10px; }
+  #stick-zone {
+    position: relative; width: 106px; height: 106px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(15,23,42,0.5) 100%);
+    border: 1.5px solid rgba(250,204,21,0.45); touch-action: none; flex-shrink: 0;
+  }
+  #stick-knob {
+    position: absolute; left: 50%; top: 50%; width: 42px; height: 42px;
+    margin-left: -21px; margin-top: -21px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fef08a, #d97706);
+    border: 2px solid #090d16; pointer-events: none; box-shadow: 0 3px 10px rgba(0,0,0,0.5);
+  }
+  #action-pad { display: grid; grid-template-columns: repeat(3, 62px); grid-template-rows: 46px 54px; gap: 6px; align-items: center; justify-items: center; }
+  .act-btn {
+    position: relative; width: 56px; height: 46px; border-radius: 8px;
+    background: #141c31; border: 1.5px solid rgba(250,204,21,0.55);
+    box-shadow: 0 3px 0 #050811; color: var(--text); font-family: inherit;
+    font-weight: 700; font-size: 10px; cursor: pointer; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .act-btn:active { transform: translateY(2px); }
+  .act-btn.atk { width: 68px; height: 54px; grid-column: 3; grid-row: 2; background: linear-gradient(180deg, #b91c1c, #7f1d1d); border-color: #facc15; font-size: 12px; }
+  .act-btn.heavy { grid-column: 2; grid-row: 2; background: linear-gradient(180deg, #c2410c, #7c2d12); border-color: #fb923c; }
+  .act-btn.dash { grid-column: 1; grid-row: 2; background: #1e3a5f; border-color: #60a5fa; }
+  .act-btn.s1 { grid-column: 1; grid-row: 1; background: linear-gradient(180deg, #581c87, #3b0764); border-color: #c084fc; }
+  .act-btn.s1.aura-on { border-color: #fde047; box-shadow: 0 0 14px rgba(192,132,252,0.75); }
+  .act-btn.s2 { grid-column: 2; grid-row: 1; background: #4c1d95; border-color: #e879f9; }
+  .act-btn.pot { grid-column: 3; grid-row: 1; background: #14532d; border-color: #4ade80; }
+  .act-btn.locked { border-color: #334155; color: #64748b; opacity: 0.65; }
+  .key-hint { font-size: 8px; color: #fde68a; }
+  .cd-overlay { position: absolute; inset: 0; pointer-events: none; }
+  .cd-text { position: absolute; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+
+  #modal-backdrop { position: fixed; inset: 0; background: rgba(3, 5, 11, 0.86); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 100; padding: 12px; }
+  #modal-backdrop.open { display: flex; }
+  #modal-box { width: 100%; max-width: 900px; max-height: 88dvh; overflow-y: auto; padding: 14px; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 8px; margin-bottom: 12px; }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .filter-btn { padding: 4px 8px; font-size: 9px; font-family: inherit; font-weight: 700; background: #11182c; color: var(--text); border: 1px solid #334155; border-radius: 4px; cursor: pointer; }
+  .filter-btn.active { background: #eab308; color: #090d16; border-color: #fde047; }
+  .search-input { flex: 1; min-width: 140px; padding: 5px 9px; font-size: 10px; font-family: inherit; background: #090d18; color: var(--text); border: 1px solid #334155; border-radius: 4px; }
+  .grid-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .card { background: #131c31; border: 1.5px solid #2b3856; padding: 8px; font-size: 10px; border-radius: 6px; }
+  .card.active, .card.selected { border-color: #fde047; background: #1e2b4b; }
+  .card h4 { font-size: 11px; margin-bottom: 3px; }
+  .card p { font-size: 9px; color: var(--text-dim); margin-bottom: 6px; line-height: 1.35; }
+  .small-btn { width: 100%; padding: 5px; background: #eab308; color: #090d16; border: none; font-family: inherit; font-weight: 700; font-size: 9px; cursor: pointer; border-radius: 4px; margin-top: 3px; }
+  .small-btn:disabled { background: #334155; color: #94a3b8; }
+  .job-icon-row { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+  .job-icon-row svg { width: 34px; height: 34px; flex-shrink: 0; border-radius: 4px; }
+
+  .tag-N { color: #cbd5e1; }
+  .tag-R { color: #38bdf8; font-weight: 700; }
+  .tag-SR { color: #c084fc; font-weight: 700; }
+  .tag-SSR { color: #fbbf24; font-weight: 700; }
+  .tag-SSSR { color: #fb923c; font-weight: 700; }
+  .tag-UR { background: linear-gradient(90deg, #fb7185, #fbbf24, #38bdf8, #c084fc); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; }
+
+  #craft-reveal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 250; padding: 18px; text-align: center; }
+  #craft-reveal.open { display: flex; }
+  #reveal-card { padding: 22px 26px; border-radius: 8px; min-width: 280px; max-width: 92vw; background: #12192d; border: 2px solid #eab308; }
+
+  #mini-overlay { position: fixed; inset: 0; background: rgba(5,7,12,0.94); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 200; gap: 10px; padding: 12px; }
+  #mini-overlay.open { display: flex; }
+  #mini-canvas { border: 2px solid #eab308; border-radius: 4px; background: #0d1220; max-width: 96vw; touch-action: none; }
+
+  .craft-slot-row { display:flex; gap:6px; margin-bottom:8px; align-items:center; flex-wrap:wrap; }
+  .craft-slot { flex:1; min-width:74px; min-height:54px; border:1.5px dashed #eab308; background:#0b101d; border-radius:6px; padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:9px; cursor:pointer; }
+  .craft-slot.filled { border-style:solid; background:#1e2948; }
+  .craft-predict { padding:8px; border:1.5px solid #38bdf8; background:#0d192c; border-radius:6px; margin-bottom:8px; font-size:10px; line-height:1.45; }
+  .mat-glyph { font-size:14px; display:block; margin-bottom:2px; }
+
+  .tree-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .tree-node { background: #10182b; border: 1.5px solid #334155; border-radius: 6px; padding: 9px; font-size: 10px; }
+  .tree-node.unlocked { border-color: #38bdf8; }
+  .tree-node.selected { border-color: #fde047; background: #1e2948; box-shadow: 0 0 10px rgba(250,204,21,0.25); }
+  .tree-tier { font-size: 9px; color: #94a3b8; margin-bottom: 2px; }
+
+  #toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); background: rgba(11,16,30,0.96); border: 1.5px solid #eab308; border-radius: 999px; padding: 6px 16px; font-size: 11px; font-weight: 700; z-index: 160; pointer-events: none; opacity: 0; transition: opacity 0.18s; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,0.6); }
+  #toast.show { opacity: 1; }
+  #flash-screen { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; z-index: 180; transition: opacity 0.12s ease-out; }
+</style>
+</head>
+<body>
+<div id="start-screen">
+  <div class="start-card px-box">
+    <div class="start-sub">Tactical Pixel Action RPG</div>
+    <div class="start-title">CHRONO PIXEL RPG · v17.1</div>
+    <div class="class-mode-toggle">
+      <button class="mode-pill active" id="mode-combat">⚔ 戦闘職</button>
+      <button class="mode-pill" id="mode-craft">🔨 生産職</button>
+    </div>
+    <div class="picker-row">
+      <button class="arrow-btn" id="start-prev">◀</button>
+      <div class="job-preview">
+        <div id="start-job-svg" style="width:68px;height:68px;display:flex;align-items:center;justify-content:center;"></div>
+        <div id="start-job-name" style="font-size:16px;font-weight:800;color:#fde047;">剣士</div>
+        <div id="start-job-desc" style="font-size:11px;color:#cbd5e1;">剣：3段コンボ＆踏み込み強撃</div>
+      </div>
+      <button class="arrow-btn" id="start-next">▶</button>
+    </div>
+    <button class="start-btn" id="start-confirm">冒険を始める</button>
+  </div>
+</div>
+
+<div id="app">
+  <div id="stage-area">
+    <canvas id="game-canvas" width="960" height="540"></canvas>
+
+    <div id="hud-top">
+      <div id="hud-left">
+        <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+          <button class="hud-mini-btn" id="hud-room-btn">工房へ</button>
+          <div id="portrait-box" class="px-box" title="職業・転職"></div>
+        </div>
+        <div id="status-panel" class="px-box">
+          <div class="status-head">
+            <span id="hud-name">剣士</span>
+            <span class="lv-badge" id="hud-lv">Lv.1</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label" style="color:var(--hp)">HP</span>
+            <div class="bar-track"><div class="bar-fill" id="bar-hp" style="background:var(--hp)"></div><span class="bar-val" id="val-hp">170/170</span></div>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label" style="color:var(--mp)">MP</span>
+            <div class="bar-track"><div class="bar-fill" id="bar-mp" style="background:var(--mp)"></div><span class="bar-val" id="val-mp">60/60</span></div>
+          </div>
+          <div class="mini-info">
+            <span id="hud-gold" style="color:#fde047;">💰140G</span>
+            <span id="hud-mat">素材:17個</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="hud-center" class="px-box">
+        <div class="top-exp-label">
+          <span id="hud-env-label">☀ 昼 / 晴</span>
+          <span id="val-exp-top">0/50</span>
+        </div>
+        <div class="bar-track" style="height:9px;">
+          <div class="bar-fill" id="bar-exp" style="background:var(--exp)"></div>
+        </div>
+      </div>
+
+      <div id="hud-right">
+        <div class="hud-right-row">
+          <button class="hud-mini-btn" id="hud-auto-btn">AUTO:OFF</button>
+        </div>
+        <div id="stage-badge" class="px-box">STAGE 1 / 100</div>
+        <canvas id="minimap" width="100" height="56"></canvas>
+      </div>
+    </div>
+
+    <div id="workshop-queue-hud" class="px-box"></div>
+    <div id="aura-pill">✦ オーラ纏い展開中（斬撃波強化・再発動でフィニッシュ）</div>
+    <div id="combo-hud" class="px-box" style="position:absolute;right:8px;bottom:38px;padding:4px 10px;font-size:11px;font-weight:800;color:#fde047;display:none;z-index:11;">COMBO x0</div>
+    <div id="quest-banner" class="px-box">封印解除: 0/3</div>
+  </div>
+
+  <div id="control-deck">
+    <div id="quick-btns">
+      <button class="ui-btn" id="btn-equip">装備</button>
+      <button class="ui-btn" id="btn-craft">工房</button>
+      <button class="ui-btn" id="btn-job">転職</button>
+      <button class="ui-btn" id="btn-skill">スキル</button>
+      <button class="ui-btn" id="btn-auto">AUTO</button>
+      <button class="ui-btn" id="btn-next" style="display:none;background:#b45309;border-color:#fde047;">次へ▶</button>
+    </div>
+    <div id="pad-row">
+      <div id="stick-zone"><div id="stick-knob"></div></div>
+      <div id="action-pad">
+        <button class="act-btn s1" id="btn-s1">技1<span class="key-hint" id="s1-hint">Lv.5</span><div class="cd-overlay" id="cd-s1"></div><span class="cd-text" id="cdt-s1"></span></button>
+        <button class="act-btn s2" id="btn-s2">技2<span class="key-hint" id="s2-hint">Lv.12</span><div class="cd-overlay" id="cd-s2"></div><span class="cd-text" id="cdt-s2"></span></button>
+        <button class="act-btn pot" id="btn-pot">薬 <span id="pot-count">3</span><span class="key-hint">[Q]</span></button>
+        <button class="act-btn dash" id="btn-dash">回避<span class="key-hint">[Shift]</span><div class="cd-overlay" id="cd-dash"></div><span class="cd-text" id="cdt-dash"></span></button>
+        <button class="act-btn heavy" id="btn-heavy">強撃<span class="key-hint">[F]</span><div class="cd-overlay" id="cd-heavy"></div><span class="cd-text" id="cdt-heavy"></span></button>
+        <button class="act-btn atk" id="btn-atk">攻撃<span class="key-hint" id="combo-hint">[Space]</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="flash-screen"></div>
+
+<div id="modal-backdrop">
+  <div id="modal-box" class="px-box">
+    <div class="modal-header">
+      <h3 id="modal-title">メニュー</h3>
+      <button class="ui-btn" id="modal-close">閉じる</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div id="craft-reveal">
+  <div id="reveal-card">
+    <div id="reveal-badge" style="font-size:13px;font-weight:700;color:#fde047;margin-bottom:4px;"></div>
+    <div id="reveal-overlimit" style="font-size:15px;font-weight:700;color:#fb7185;margin-bottom:6px;"></div>
+    <div id="reveal-rarity" style="font-size:26px;font-weight:800;margin-bottom:4px;"></div>
+    <div id="reveal-name" style="font-size:16px;font-weight:700;margin-bottom:8px;"></div>
+    <div id="reveal-stat" style="font-size:13px;color:#fde047;margin-bottom:14px;"></div>
+    <button class="small-btn" id="reveal-ok" style="padding:8px 18px;font-size:13px;">受け取る</button>
+  </div>
+</div>
+
+<div id="mini-overlay">
+  <div style="display:flex;gap:14px;font-size:13px;font-weight:700;color:#fde047;">
+    <span id="mini-mode">鍛冶</span>
+    <span>SCORE: <span id="mini-score">0</span></span>
+    <span>基準: <span id="mini-cap">150</span></span>
+  </div>
+  <canvas id="mini-canvas" width="440" height="280"></canvas>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <span style="font-size:10px;color:#cbd5e1;">左右／A・Dで火花をよけろ！</span>
+    <button class="ui-btn" id="mini-quit" style="padding:5px 12px;">完成させる</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  window.addEventListener('error', ev => {
+    try { showToast('⚠ エラー検知: ' + (ev.message || '処理に失敗しました')); } catch (e) {}
+  });
+  const escAttr = s => String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  let lastTouch = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTouch <= 320) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+
+  const PIXEL_GRID = 4;
+  const STAGE_THEMES = [
+    { name: '翠の草原＆砂地', primaryA: '#2f633b', primaryB: '#25502f', altA: '#c4a168', altB: '#ae8c53', accentA: '#5a4330', accentB: '#473425', seal: '#f43f5e' },
+    { name: '紅蓮の荒地＆溶岩砂', primaryA: '#542822', primaryB: '#421e19', altA: '#965732', altB: '#7d4626', accentA: '#291210', accentB: '#1d0c0b', seal: '#facc15' },
+    { name: '蒼氷の砂丘＆雪原', primaryA: '#264d63', primaryB: '#1d3c4e', altA: '#bdd9ea', altB: '#9ec2d8', accentA: '#365b72', accentB: '#284659', seal: '#38bdf8' },
+    { name: '紫電の魔土＆岩砂', primaryA: '#382752', primaryB: '#2b1d40', altA: '#81739c', altB: '#6a5d82', accentA: '#201433', accentB: '#160d24', seal: '#c084fc' },
+    { name: '黄金の祭壇＆細砂', primaryA: '#645224', primaryB: '#51421c', altA: '#d4b772', altB: '#be9f59', accentA: '#3c3014', accentB: '#2e240e', seal: '#fb7185' }
+  ];
+  const getTheme = stage => STAGE_THEMES[(Math.max(1, stage) - 1) % STAGE_THEMES.length];
+
+  const ELEMENTS = {
+    none:      { label: '無', color: '#e2e8f0', dot: '#cbd5e1', trail: '#94a3b8' },
+    fire:      { label: '炎', color: '#fb923c', dot: '#f97316', trail: '#ea580c' },
+    ice:       { label: '氷', color: '#38bdf8', dot: '#0ea5e9', trail: '#bae6fd' },
+    lightning: { label: '雷', color: '#fde047', dot: '#eab308', trail: '#fef08a' }
+  };
+
+  const WEAPON_VISUALS = {
+    sword:  { shape: 'arc',     trail: 0.86, hitstop: 0.015, label: '剣(弧月)' },
+    bow:    { shape: 'pierce',  trail: 0.65, hitstop: 0.010, label: '弓(貫通矢)' },
+    staff:  { shape: 'nova',    trail: 0.95, hitstop: 0.020, label: '杖(魔方陣)' },
+    tome:   { shape: 'sigil',   trail: 0.92, hitstop: 0.018, label: '書(符呪)' },
+    fist:   { shape: 'impact',  trail: 0.75, hitstop: 0.026, label: '拳(衝撃環)' },
+    hammer: { shape: 'quake',   trail: 1.15, hitstop: 0.036, label: '槌(地割れ)' },
+    flask:  { shape: 'nova',    trail: 0.85, hitstop: 0.015, label: '薬瓶(飛沫)' },
+    crook:  { shape: 'arc',     trail: 0.82, hitstop: 0.014, label: '牧杖(旋弧)' },
+    scythe: { shape: 'crescent',trail: 1.05, hitstop: 0.022, label: '鎌(大三日月)' },
+    ladle:  { shape: 'impact',  trail: 0.80, hitstop: 0.016, label: '調理具(鉄鍋)' }
+  };
+
+  const QUALITY_TIERS = [
+    { id: 'normal', label: '通常', mult: 1.0,  color: '#cbd5e1' },
+    { id: 'fine',   label: '良質', mult: 1.14, color: '#38bdf8' },
+    { id: 'master', label: '傑作', mult: 1.30, color: '#c084fc' },
+    { id: 'divine', label: '神品', mult: 1.50, color: '#fbbf24' }
+  ];
+
+  const WORKSHOP_RECIPES = [
+    { id: 'oil_haste',   name: '迅雷の砥石油',     sec: 6,  matId: 0, matCost: 2, effect: '攻撃間隔 -18% (90秒)', kind: 'haste' },
+    { id: 'bane_tonic',  name: '討伐特効の霊薬',   sec: 8,  matId: 1, matCost: 2, effect: '対モブ与ダメ +22% (90秒)', kind: 'bane' },
+    { id: 'repair_kit',  name: '旅団の修理キット', sec: 5,  matId: 2, matCost: 1, effect: 'ポーション +2 ＆ 耐久回復', kind: 'potion' },
+    { id: 'ingot_pack',  name: '精錬インゴット束', sec: 10, matId: 0, matCost: 3, effect: '高純度素材 +2 ＆ 熟練UP', kind: 'ingot' }
+  ];
+
+  const SET_BONUSES = {
+    dawn: { name: '暁の双璧セット', desc: 'ATK+15% / 強撃威力+20%' },
+    aegis:{ name: '守護の星辰セット', desc: 'DEF+20% / パリィ反撃+35%' }
+  };
+
+  const AFFIXES = [
+    { id:'none',  name:'',       atkMul:1.0,  defMul:1.0,  critAdd:0,    drain:0 },
+    { id:'swift', name:'疾風の', defMul:1.0,  atkMul:1.08, critAdd:0.06, drain:0 },
+    { id:'heavy', name:'剛健の', atkMul:1.06, defMul:1.18, critAdd:0,    drain:0 },
+    { id:'vamp',  name:'吸血の', atkMul:1.10, defMul:1.04, critAdd:0.04, drain:0.03 },
+    { id:'myth',  name:'神域の', atkMul:1.22, defMul:1.20, critAdd:0.10, drain:0.02 }
+  ];
+  const AUGMENT_POOL = [
+    { id:'aug_atk',   name:'⚔ 戦意高揚',   desc:'ATK +16% / 強撃CD -12%' },
+    { id:'aug_crit',  name:'⚡ 急所看破',   desc:'会心率 +12% / 会心ダメ強化' },
+    { id:'aug_vamp',  name:'🩸 血脈回帰',   desc:'与ダメの3%をHP吸収' },
+    { id:'aug_exp',   name:'📚 叡智の書',   desc:'EXP・Gold獲得 +25%' },
+    { id:'aug_break', name:'💥 砕破の型',   desc:'BREAK蓄積 +25% / 移動+12%' }
+  ];
+
+  const RARITIES = [
+    { id: 'N',    label: 'N',    color: '#cbd5e1', mult: 1.0,  badge: '通常作' },
+    { id: 'R',    label: 'R',    color: '#38bdf8', mult: 1.18, badge: '上質作！' },
+    { id: 'SR',   label: 'SR',   color: '#c084fc', mult: 1.38, badge: '★名工作！' },
+    { id: 'SSR',  label: 'SSR',  color: '#fbbf24', mult: 1.60, badge: '★★逸品！！' },
+    { id: 'SSSR', label: 'SSSR', color: '#fb923c', mult: 1.85, badge: '★★★伝説級！！！' },
+    { id: 'UR',   label: 'UR',   color: '#fb7185', mult: 2.15, badge: '🌈神話級!!!!' }
+  ];
+
+  const MAT_ADJ = ['粗雑な','古びた','森の','鉄の','蒼輝の','紅蓮の','雷鳴の','星屑の','竜鱗の','神話の'];
+  const MAT_CORE = ['鉱石','結晶','木片','皮片','骨片','牙','魔石','霊核','羽根','鉄塊'];
+  const MAT_MEANING = ['鉱石(剣/鎧)','結晶(魔導)','木片(弓/柄)','皮片(防具)','骨片(死霊)','牙(会心)','魔石(属性)','霊核(召喚)','羽根(俊敏)','鉄塊(重装)'];
+
+  const CRAFT_ROOMS = {
+    blacksmith: { name: '鍛治部屋', bg: '#2b1612', floorA: '#3b2019', floorB: '#2e1813', accent: '#fb923c', bench: '🔥 溶鉱炉＆金床' },
+    alchemist:  { name: '錬金部屋', bg: '#102528', floorA: '#17363a', floorB: '#122b2e', accent: '#2dd4bf', bench: '🧪 蒸留釜＆魔導棚' },
+    shepherd:   { name: '羊飼いの草原', bg: '#182c1a', floorA: '#244026', floorB: '#1d341f', accent: '#a3e635', bench: '🐑 放牧柵＆羊毛台' },
+    farmer:     { name: '農作の草原畑', bg: '#1e2b14', floorA: '#2d3f1d', floorB: '#233217', accent: '#84cc16', bench: '🌾 畝＆収穫カゴ' },
+    cook:       { name: '料理工房', bg: '#2b1e12', floorA: '#3d2b1a', floorB: '#302214', accent: '#fbbf24', bench: '🍳 石窯＆調理台' },
+    grand_art:  { name: '神匠創世の間', bg: '#251430', floorA: '#361d47', floorB: '#2a1638', accent: '#f472b6', bench: '✨ 星界金床' }
+  };
+
+  const MATERIALS = Array.from({ length: 100 }, (_, i) => {
+    const tier = Math.floor(i / 10);
+    const rarityIdx = Math.min(5, Math.floor(i / 18));
+    return { id: i, name: `${MAT_ADJ[tier]}${MAT_CORE[i % 10]}`, tier, rarityIdx, scoreCap: 110 + tier * 30, color: RARITIES[rarityIdx].color };
+  });
+
+  const W_KINDS = ['sword','axe','spear','staff'];
+  const W_NAMES = ['ブレード','クレイモア','アクス','ハルバード','スピア','スタッフ','ワンド','ダガー','ハンマー','サイス'];
+  const A_KINDS = ['plate','robe','cloak'];
+  const A_NAMES = ['メイル','プレート','ローブ','マント','クローク','ベスト','チュニック','アーマー','ガード','ケープ'];
+  const GEAR_ADJ = ['旅人の','鉄の','鋼の','蒼き','紅の','翠の','金の','星夜の','竜の','天界の'];
+  const WEAPONS_100 = Array.from({ length: 100 }, (_, i) => ({
+    id: 'w_' + i, slot: 'weapon', kind: W_KINDS[i % 4],
+    name: `${GEAR_ADJ[Math.floor(i / 10)]}${W_NAMES[i % 10]}`,
+    capAtk: Math.round(7 + i * 2.3 + Math.pow(i, 1.18) * 0.7)
+  }));
+  const ARMORS_100 = Array.from({ length: 100 }, (_, i) => ({
+    id: 'a_' + i, slot: 'armor', kind: A_KINDS[i % 3],
+    name: `${GEAR_ADJ[Math.floor(i / 10)]}${A_NAMES[i % 10]}`,
+    capDef: Math.round(4 + i * 1.45 + Math.pow(i, 1.12) * 0.45)
+  }));
+
+  const GACHA_CHARS = [
+    { id: 'c_aria',   name: 'アリア・クロノ',  rarity: 'SSR', perk: 'ATK+10%' },
+    { id: 'c_selene', name: 'セレネ・ルミナス',rarity: 'SSR', perk: 'MP回復+35%' },
+    { id: 'c_noct',   name: 'ノクト・ヴェイル',rarity: 'SR',  perk: '会心率+10%' },
+    { id: 'c_rowan',  name: 'ローワン・フォージ',rarity: 'SR',  perk: '製作成功率UP' },
+    { id: 'c_lyra',   name: 'ライラ・リーフ',  rarity: 'R',   perk: 'HP回復+22%' }
+  ];
+
+  const BASE_GROUPS = [
+    { cat: 'monster', names: ['スライム','ビッグスライム','メタルスライム','ゼリー','ゴーレム','ストーンゴーレム','アイアンゴーレム','マッドゴーレム','キメラ','ミノタウロス','サイクロプス','オーガ','トロール','ゴブリン','ホブゴブリン','オーク','ハイオーク','コボルト','リザードマン','サハギン','マンティコア','グリフォン','ケルベロス','ヒュドラ','バジリスク','ワイバーン','ドラゴン','エンシェントドラゴン'] },
+    { cat: 'undead',  names: ['スケルトン','スケルトンナイト','スケルトンアーチャー','ゾンビ','グール','レイス','ゴースト','ファントム','リッチ','デュラハン','ヴァンパイア','マミー','ボーンナイト','デスナイト','スペクター','シャドウ','スカルドラゴン','リビングアーマー','リビングソード','死霊騎士','死神','ネクロマンサー'] },
+    { cat: 'beast',   names: ['ウルフ','ダイアウルフ','ブラックウルフ','ホワイトウルフ','ベア','グリズリー','ホワイトベア','ライオン','タイガー','パンサー','ボア','ワイルドボア','キラーラビット','ジャイアントラット','サーベルタイガー','マンモス','バッファロー','ワイルドホース','ジャイアントバット','キラーモンキー','スノーウルフ','フェンリル'] },
+    { cat: 'insect',  names: ['ジャイアントアント','キラービー','クイーンビー','スパイダー','アラクネ','タランチュラ','スコーピオン','デススコーピオン','カマキリ','キラーマンティス','ビートル','ヘラクレスビートル','センチピード','ワーム','サンドワーム','キャタピラー','モス','ジャイアントフライ','デスモスキート','インセクトキング'] },
+    { cat: 'demon',   names: ['インプ','レッサーデーモン','デーモン','グレーターデーモン','アークデーモン','サキュバス','インキュバス','バフォメット','アスモデウス','ベリアル','アバドン','デビルナイト','ヘルハウンド','ヘルガルム','魔人','魔神','魔王軍騎士','堕天使','カオスデーモン','アビスロード'] },
+    { cat: 'dragon',  names: ['ファイアドラゴン','アイスドラゴン','サンダードラゴン','アースドラゴン','ダークドラゴン','ホーリードラゴン','ポイズンドラゴン','スカイドラゴン','シードラゴン','ドレイク','リンドヴルム','バハムート','ファフニール','ドラゴンゾンビ','ドラゴンナイト','サラマンダー','ラミア','ナーガ'] },
+    { cat: 'spirit',  names: ['ピクシー','フェアリー','エルフ','ダークエルフ','シルフ','ウンディーネ','ノーム','ドリアード','トレント','ウィル・オ・ウィスプ','フロストフェアリー','スプライト','エレメンタル','ファイアエレメンタル','アイスエレメンタル','ライトニングエレメンタル','ダークエレメンタル','精霊王'] },
+    { cat: 'aqua',    names: ['マーメイド','マーマン','シーサーペント','クラーケン','リヴァイアサン','シーウルフ','ジャイアントクラブ','キラーフィッシュ','シャークマン','ジャイアントオクトパス','アビスフィッシュ','ディープワン','海底巨人','海魔','海神の眷属'] },
+    { cat: 'human',   names: ['ケンタウロス','ハーピー','アマゾネス','ドワーフ','巨人族','山賊','海賊','暗殺者','傭兵','狂戦士','魔法使い','魔術師','魔導士','黒騎士'] },
+    { cat: 'mech',    names: ['オートマタ','アンドロイド','スチームゴーレム','マジックドール','キラーマシン','ガーディアン','センチネル','メカドラゴン','バトルロイド','タレット','サイボーグ','魔導兵器','古代兵器','殲滅機械','人工生命体','機械神兵'] },
+    { cat: 'plant',   names: ['マンドラゴラ','ウッドマン','キラープラント','ヴァインモンスター','フラワーモンスター','ポイズンプラント','マッシュルーム','マイコニド','フォレストガーディアン','ブラッドローズ','デスツリー','ラフレシア','フォレストドラゴン','古代樹'] },
+    { cat: 'bird',    names: ['ロック鳥','コカトリス','フェニックス','サンダーバード','ガルーダ','ガーゴイル','デビルバード','キラーバット','ダークフェニックス','スカイレイダー'] },
+    { cat: 'giant',   names: ['ジャイアント','ヒルジャイアント','フロストジャイアント','ファイアジャイアント','ストーンジャイアント','タイタン','アトラス','コロッサス','ベヒーモス','ワールドイーター'] },
+    { cat: 'eldritch',names: ['アボミネーション','アメーバ','ミュータント','スライムビースト','ヴォイドモンスター','アビスクリーチャー','エルドリッチ','クトゥルフ系生命体','星喰い','次元獣','時空魔獣','虚無生命体','異界の触手','変異体','捕食者','深淵の怪物','混沌の獣'] },
+    { cat: 'god',     names: ['ヨルムンガンド','ティアマト','アポカリプス','ワールドドラゴン','デスゴッド','魔神王','邪神','破壊神','創造神','堕神','冥王','混沌神','終焉の獣','世界喰らい'] },
+    { cat: 'original',names: ['ヴォルガ','グラディウス','ゼルガ','バルザード','グロム','ネザール','ドルガン','アルカディア','ヴェノグ','ザルディア','ルイン','グラヴェル','ディザスター','ノクティス','アビソス','ゼノス','カルディア','ヴァルグ','モルディス','エクリプス'] }
+  ];
+  const FLAT_BASE = BASE_GROUPS.flatMap(g => g.names.map(name => ({ name, cat: g.cat })));
+  const PREFIX_400 = ['','古の','覚醒','深淵'];
+  const SHAPES = ['slime','golem','dragon','undead','beast','insect','bird','plant','mech','eldritch','humanoid'];
+  const SHAPE_COLORS = { slime:'#38bdf8', golem:'#94a3b8', dragon:'#ef4444', undead:'#e2e8f0', beast:'#d97706', insect:'#a855f7', bird:'#fbbf24', plant:'#4ade80', mech:'#60a5fa', eldritch:'#c084fc', humanoid:'#f87171' };
+  const ENEMIES_400 = Array.from({ length: 400 }, (_, i) => {
+    const base = FLAT_BASE[i % FLAT_BASE.length];
+    const pIdx = Math.floor(i / FLAT_BASE.length) % PREFIX_400.length;
+    const name = (PREFIX_400[pIdx] ? PREFIX_400[pIdx] + '・' : '') + base.name;
+    let shape = 'humanoid';
+    if (base.name.includes('スライム') || base.name.includes('ゼリー') || base.name.includes('アメーバ')) shape = 'slime';
+    else if (base.name.includes('ゴーレム') || base.name.includes('ジャイアント') || base.name.includes('タイタン') || base.name.includes('コロッサス')) shape = 'golem';
+    else if (base.name.includes('ドラゴン') || base.name.includes('ワイバーン') || base.name.includes('リヴァイアサン') || base.name.includes('ティアマト')) shape = 'dragon';
+    else if (base.name.includes('スケルトン') || base.name.includes('ゴースト') || base.name.includes('レイス') || base.name.includes('死神')) shape = 'undead';
+    else if (base.name.includes('ウルフ') || base.name.includes('ベア') || base.name.includes('ライオン') || base.name.includes('ケルベロス')) shape = 'beast';
+    else if (base.name.includes('アント') || base.name.includes('ビー') || base.name.includes('スパイダー') || base.name.includes('スコーピオン')) shape = 'insect';
+    else if (base.name.includes('鳥') || base.name.includes('フェニックス') || base.name.includes('ガルーダ') || base.name.includes('ガーゴイル')) shape = 'bird';
+    else if (base.name.includes('ツリー') || base.name.includes('プラント') || base.name.includes('ラフレシア') || base.name.includes('マンドラゴラ')) shape = 'plant';
+    else if (base.name.includes('マシン') || base.name.includes('ロイド') || base.name.includes('タレット') || base.name.includes('オートマタ')) shape = 'mech';
+    else if (base.name.includes('触手') || base.name.includes('エルドリッチ') || base.name.includes('クトゥルフ') || base.name.includes('アビス')) shape = 'eldritch';
+    else shape = SHAPES[i % SHAPES.length];
+    const traits = ['chase','flee','armor','summon','heal','evolve'];
+    return { id: i, name, cat: base.cat, shape, trait: traits[i % traits.length], isRare: i % 11 === 0, stageTier: Math.floor(i / 4) + 1, baseColor: SHAPE_COLORS[shape] || '#cbd5e1' };
+  });
+
+  const JOBS = [
+    { id: 'sword',     tier: 'base', type: 'combat', weapon: 'sword',  name: '剣士',     atk: 16, hp: 170, hair: '#d97706', cape: '#dc2626', armor: '#64748b', desc: '剣：3段コンボ＆踏み込み強撃' },
+    { id: 'bow',       tier: 'base', type: 'combat', weapon: 'bow',    name: '弓士',     atk: 14, hp: 135, hair: '#16a34a', cape: '#15803d', armor: '#475569', desc: '弓：俊敏な遠距離職' },
+    { id: 'summoner',  tier: 'base', type: 'combat', weapon: 'tome',   name: '召喚士',   atk: 13, hp: 130, hair: '#7c3aed', cape: '#4c1d95', armor: '#334155', desc: '魔導書：使い魔＆召喚' },
+    { id: 'mage',      tier: 'base', type: 'combat', weapon: 'staff',  name: '魔法士',   atk: 16, hp: 120, hair: '#38bdf8', cape: '#2563eb', armor: '#1e3a8a', desc: '杖：スキル威力1.25倍' },
+    { id: 'fighter',   tier: 'base', type: 'combat', weapon: 'fist',   name: '拳闘士',   atk: 16, hp: 170, hair: '#ea580c', cape: '#9a3412', armor: '#78350f', desc: '籠手：会心率32%・ブレイク得意' },
+    { id: 'blacksmith',tier: 'base', type: 'craft',  weapon: 'hammer', name: '鍛治士',   atk: 13, hp: 150, hair: '#b45309', cape: '#7c2d12', armor: '#57534e', desc: '槌：生産熟練＆強撃強化' },
+    { id: 'alchemist', tier: 'base', type: 'craft',  weapon: 'flask',  name: '錬金術師', atk: 12, hp: 140, hair: '#0d9488', cape: '#115e59', armor: '#334155', desc: 'フラスコ：薬回復量+44%' },
+    { id: 'shepherd',  tier: 'base', type: 'craft',  weapon: 'crook',  name: '羊飼い士', atk: 12, hp: 155, hair: '#f8fafc', cape: '#a16207', armor: '#64748b', desc: '牧杖：獣素材ドロップUP' },
+    { id: 'farmer',    tier: 'base', type: 'craft',  weapon: 'scythe', name: '農作士',   atk: 12, hp: 145, hair: '#65a30d', cape: '#3f6212', armor: '#57534e', desc: '鎌：木・植物素材UP' },
+    { id: 'cook',      tier: 'base', type: 'craft',  weapon: 'ladle',  name: '料理士',   atk: 13, hp: 145, hair: '#facc15', cape: '#b91c1c', armor: '#e2e8f0', desc: '調理具：獲得G1.3倍' },
+    { id: 'grand_lord',tier: 'high', type: 'combat', weapon: 'sword',  name: '上位：覇王剣聖', reqStage: 50, reqLv: 250, atk: 280, hp: 6800, hair: '#fde047', cape: '#b91c1c', armor: '#f59e0b', desc: '50F＆Lv.250解放・聖剣' },
+    { id: 'grand_sage',tier: 'high', type: 'combat', weapon: 'staff',  name: '上位：星界導師', reqStage: 50, reqLv: 250, atk: 300, hp: 6100, hair: '#e9d5ff', cape: '#6d28d9', armor: '#312e81', desc: '50F＆Lv.250解放・星杖' },
+    { id: 'grand_art', tier: 'high', type: 'craft',  weapon: 'hammer', name: '上位：神匠創世士', reqStage: 50, reqLv: 250, atk: 270, hp: 6500, hair: '#fecdd3', cape: '#be123c', armor: '#fbbf24', desc: '50F＆Lv.250解放・神槌' }
+  ];
+
+  const RAW_SKILL_GROUPS = [
+    { cat: '物理攻撃', kind: 'active', items: ['斬撃','強斬り','連続斬り','二刀流斬撃','十字斬り','旋風斬り','居合斬り','疾風斬り','真空斬り','飛翔斬り'] },
+    { cat: '魔法攻撃', kind: 'active', items: ['ファイア','ファイアボール','フレイムランス','アイス','ブリザード','サンダー','ライトニング','メテオ'] },
+    { cat: '防御', kind: 'active', items: ['ガード','パーフェクトガード','シールド','バリア','鉄壁','聖なる結界'] },
+    { cat: '回復', kind: 'active', items: ['ヒール','ハイヒール','フルヒール','リジェネ','浄化','吸血'] },
+    { cat: '補助・強化', kind: 'active', items: ['攻撃力アップ','防御力アップ','ヘイスト','炎属性付与','氷属性付与','雷属性付与','覚醒'] },
+    { cat: '状態異常', kind: 'active', items: ['毒','麻痺','凍結','火傷','呪い','拘束'] },
+    { cat: '召喚', kind: 'active', items: ['精霊召喚','ドラゴン召喚','フェニックス召喚','ゴーレム召喚','分身召喚'] },
+    { cat: '移動・機動', kind: 'active', items: ['ダッシュ','瞬間移動','バックステップ','緊急回避','空間跳躍'] },
+    { cat: '特殊', kind: 'active', items: ['時間加速','重力操作','弱点看破','結界展開','魔力解放'] },
+    { cat: 'パッシブ', kind: 'passive', items: ['攻撃力強化','防御力強化','HP自動回復','MP自動回復','クリティカル強化','成長促進'] },
+    { cat: '究極・必殺', kind: 'active', items: ['アルティメットスラッシュ','ファイナルストライク','ドラゴンブレイク','ラグナロク','創世の光'] },
+    { cat: '職業専用', kind: 'job', items: ['剣士：剣技強化','魔法使い：魔力増幅','弓使い：連射','格闘家：気功拳','召喚士：使い魔召喚'] }
+  ];
+  const SKILLS_CATALOG = [];
+  RAW_SKILL_GROUPS.forEach((g, gi) => {
+    g.items.forEach((name, ii) => {
+      const id = `sk_${gi}_${ii}`, isUlt = g.cat === '究極・必殺', isHeal = g.cat === '回復' || g.cat === '防御';
+      const mult = g.kind === 'passive' ? 1.0 : (isUlt ? 6.8 + (ii % 4) * 0.9 : (isHeal ? 1.5 : 1.75 + (ii % 5) * 0.3));
+      const mp = g.kind === 'passive' ? 0 : (isUlt ? 30 : 10 + (ii % 4) * 3);
+      const cd = g.kind === 'passive' ? 0 : (isUlt ? 9.5 : 3.0 + (ii % 4) * 1.0);
+      SKILLS_CATALOG.push({ id, name, cat: g.cat, kind: g.kind, mult: +mult.toFixed(1), mp, cd });
+    });
+  });
+
+  const ACHIEVEMENTS = [
+    { id:'kill_10', name:'初陣の剣', desc:'敵を10体倒す', goal:()=>state.kills>=10, unlockCat:'物理攻撃', count:4 },
+    { id:'kill_50', name:'討伐の第一歩', desc:'敵を50体倒す', goal:()=>state.kills>=50, unlockCat:'魔法攻撃', count:4 },
+    { id:'craft_3', name:'工房の弟子', desc:'生産を3回行う', goal:()=>state.craftCount>=3, unlockCat:'防御', count:3 },
+    { id:'kill_150', name:'百戦錬磨', desc:'敵を150体倒す', goal:()=>state.kills>=150, unlockCat:'回復', count:3 },
+    { id:'craft_8', name:'熟練の職人', desc:'生産を8回行う', goal:()=>state.craftCount>=8, unlockCat:'補助・強化', count:4 },
+    { id:'stage_5', name:'深層への扉', desc:'5階に到達する', goal:()=>state.stage>=5, unlockCat:'状態異常', count:3 },
+    { id:'kill_300', name:'召喚の契約者', desc:'敵を300体倒す', goal:()=>state.kills>=300, unlockCat:'召喚', count:3 },
+    { id:'stage_15', name:'疾風の旅人', desc:'15階に到達する', goal:()=>state.stage>=15, unlockCat:'移動・機動', count:3 },
+    { id:'craft_15', name:'理の探求者', desc:'生産を15回行う', goal:()=>state.craftCount>=15, unlockCat:'特殊', count:3 },
+    { id:'stage_30', name:'不屈の魂', desc:'30階に到達する', goal:()=>state.stage>=30, unlockCat:'パッシブ', count:4 },
+    { id:'stage_50', name:'半百の覇者', desc:'50階に到達する', goal:()=>state.stage>=50, unlockCat:'究極・必殺', count:4 },
+    { id:'lv_250', name:'極限の境地', desc:'Lv.250に到達する', goal:()=>state.lv>=250, unlockCat:'職業専用', count:5 }
+  ];
+
+  function makeJobIconSVG(jobId) {
+    const j = JOBS.find(x => x.id === jobId) || JOBS[0];
+    let weaponSvg = '';
+    if (j.weapon === 'sword') weaponSvg = '<line x1="17" y1="24" x2="27" y2="6" stroke="#e2e8f0" stroke-width="4.2"/><line x1="15" y1="20" x2="22" y2="23.5" stroke="#f59e0b" stroke-width="3.2"/>';
+    else if (j.weapon === 'bow') weaponSvg = '<path d="M21 6 Q29 16 21 26" fill="none" stroke="#d97706" stroke-width="2.5"/>';
+    else if (j.weapon === 'staff') weaponSvg = '<line x1="24" y1="6" x2="20" y2="27" stroke="#a16207" stroke-width="2.5"/><circle cx="24" cy="7" r="3.5" fill="#38bdf8"/>';
+    else if (j.weapon === 'tome') weaponSvg = '<rect x="19" y="13" width="9" height="11" fill="#4c1d95" stroke="#fde047" stroke-width="1.2"/>';
+    else if (j.weapon === 'hammer') weaponSvg = '<rect x="19" y="7" width="9" height="6" fill="#94a3b8"/><rect x="22" y="12" width="3" height="14" fill="#92400e"/>';
+    else weaponSvg = '<circle cx="24" cy="18" r="4" fill="#fb923c"/>';
+    return `<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+      <rect width="32" height="32" fill="#11182c"/>
+      <path d="M6 26 L10 14 L20 14 L24 26 Z" fill="${j.cape}"/>
+      <rect x="10" y="16" width="10" height="10" fill="${j.armor}"/>
+      <rect x="11" y="8" width="8" height="8" fill="#f2d3b1"/>
+      <path d="M10 10 L11 5 L19 5 L20 10 Z" fill="${j.hair}"/>
+      <rect x="13" y="11" width="2" height="2" fill="#0f172a"/><rect x="17" y="11" width="2" height="2" fill="#0f172a"/>
+      ${weaponSvg}
+      <rect x="1" y="1" width="30" height="30" fill="none" stroke="#eab308" stroke-width="1.5"/>
+    </svg>`;
+  }
+
+  const CANVAS_W = 960, CANVAS_H = 540, WORLD_W = 2200, WORLD_H = 1300;
+  const BASE_X = WORLD_W / 2, BASE_Y = 235;
+  const SAVE_KEY = 'chrono_pixel_rpg_v17_save';
+  const LEGACY_KEYS = ['chrono_pixel_rpg_v16_save','chrono_pixel_rpg_v15_save','chrono_pixel_rpg_v13_save'];
+
+  const initialStarterSkills = SKILLS_CATALOG.filter(s => s.cat === '物理攻撃').slice(0, 3).map(s => s.id);
+  function defaultState() {
+    return {
+      stage:1, jobId:'sword', lv:1, exp:0, expNext:50, hp:170, maxHp:170, mp:60, maxMp:60,
+      gold:140, potions:3, kills:0, craftCount:0, craftSkillLv:1, craftSkillExp:0,
+      benchLv:1, craftQueue:[], lastSaveTs:Date.now(),
+      workshopHasteT:0, workshopBaneT:0,
+      unlockedSkills:[...initialStarterSkills], eqSkill1:initialStarterSkills[0], eqSkill2:initialStarterSkills[1]||initialStarterSkills[0],
+      materials:{0:6,1:5,2:4,10:2},
+      inventory:[
+        { uid:'w0', slot:'weapon', kind:'sword', name:'旅人のブレード', rarity:'N', quality:'normal', element:'none', setId:'dawn', atk:7, def:0, enhanceLv:0, failStreak:0 },
+        { uid:'a0', slot:'armor', kind:'cloak', name:'旅人のマント', rarity:'N', quality:'normal', element:'none', setId:'dawn', atk:0, def:4, enhanceLv:0, failStreak:0 }
+      ],
+      eqWeapon:'w0', eqArmor:'a0',
+      ownedChars:['c_aria'], eqChar:'c_aria',
+      chestsOpened:[], seals:[false,false,false], bossSpawned:false, bossCleared:false,
+      slashBranch:'t_slash', unlockedTreeNodes:['t_slash'],
+      augments:[], pendingAugments:0
+    };
+  }
+
+  let state = (() => {
+    try {
+      for (const k of [SAVE_KEY, ...LEGACY_KEYS]) {
+        const raw = localStorage.getItem(k);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.stage === 'number') {
+            const def = defaultState();
+            const merged = { ...def, ...parsed };
+            merged.hp = Math.max(1, Math.min(merged.maxHp || 170, merged.hp || 170));
+            merged.craftQueue = Array.isArray(merged.craftQueue) ? merged.craftQueue : [];
+            merged.unlockedTreeNodes = Array.isArray(merged.unlockedTreeNodes) && merged.unlockedTreeNodes.length ? merged.unlockedTreeNodes : ['t_slash'];
+            merged.slashBranch = merged.slashBranch || 't_slash';
+            merged.augments = Array.isArray(merged.augments) ? merged.augments : [];
+            merged.pendingAugments = merged.pendingAugments || 0;
+            return merged;
+          }
+        }
+      }
+    } catch (e) {}
+    return defaultState();
+  })();
+
+  const SLASH_TREE = [
+    { id: 't_slash',     tier: 1, req: null,        name: '基本斬撃',     desc: '3段コンボの基礎。踏み込み幅+10%',          mult: 1.0,  color: '#f8fafc' },
+    { id: 't_heavy',     tier: 2, req: 't_slash',   name: '強斬り派生',   desc: '3段目＆強撃の威力1.25倍・範囲拡大',       mult: 1.25, color: '#fb923c' },
+    { id: 't_flurry',    tier: 3, req: 't_heavy',   name: '連続斬り派生', desc: '攻撃時に追加の残像連撃が発生',            mult: 1.35, color: '#38bdf8' },
+    { id: 't_twin',      tier: 3, req: 't_heavy',   name: '二刀流斬撃',   desc: '交差斬撃波が2本飛ぶ（対集団）',          mult: 1.45, color: '#c084fc' },
+    { id: 't_cross',     tier: 4, req: 't_flurry',  name: '十字斬り奥義', desc: '技1/強撃で十字衝撃波＋高ブレイク',        mult: 1.65, color: '#fde047' }
+  ];
+  const getSkillPassiveMult = () => 1 + Math.min(0.45, (state.unlockedSkills || []).length * 0.008);
+  const getSlashTreeNode = () => SLASH_TREE.find(n => n.id === (state.slashBranch || 't_slash')) || SLASH_TREE[0];
+
+  let saveTimer = 0;
+  function scheduleSave() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      state.lastSaveTs = Date.now();
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+    }, 800);
+  }
+
+  const getWeapon = () => state.inventory.find(i => i.uid === state.eqWeapon) || null;
+  const getArmor = () => state.inventory.find(i => i.uid === state.eqArmor) || null;
+  const getJob = () => JOBS.find(j => j.id === state.jobId) || JOBS[0];
+  const getChar = () => GACHA_CHARS.find(c => c.id === state.eqChar) || GACHA_CHARS[0];
+  const hasDawnSet = () => getWeapon()?.setId === 'dawn' && getArmor()?.setId === 'dawn';
+  const hasAegisSet = () => getWeapon()?.setId === 'aegis' && getArmor()?.setId === 'aegis';
+  const getQualityMult = item => (QUALITY_TIERS.find(q => q.id === (item?.quality || 'normal')) || QUALITY_TIERS[0]).mult;
+
+  let audioCtx = null;
+  function playSfx(type) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(), now = audioCtx.currentTime;
+      const presets = {
+        atk:{f:260,end:115,dur:0.07,kind:'square',vol:0.04}, combo3:{f:520,end:180,dur:0.12,kind:'sawtooth',vol:0.05},
+        heavy:{f:160,end:65,dur:0.20,kind:'sawtooth',vol:0.065}, parry:{f:880,end:1320,dur:0.15,kind:'triangle',vol:0.065},
+        skill:{f:440,end:880,dur:0.15,kind:'sawtooth',vol:0.05}, aura:{f:320,end:960,dur:0.26,kind:'triangle',vol:0.06},
+        lvl:{f:523,end:1046,dur:0.24,kind:'square',vol:0.05}, seal:{f:660,end:990,dur:0.19,kind:'sine',vol:0.06},
+        craftOk:{f:587,end:1174,dur:0.22,kind:'triangle',vol:0.06}, craftNg:{f:180,end:70,dur:0.18,kind:'sawtooth',vol:0.04}
+      };
+      const p = presets[type] || presets.atk;
+      osc.type = p.kind; osc.frequency.setValueAtTime(p.f, now); osc.frequency.exponentialRampToValueAtTime(Math.max(30, p.end), now + p.dur);
+      gain.gain.setValueAtTime(p.vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + p.dur);
+      osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + p.dur);
+    } catch (e) {}
+  }
+
+  let summons = [], buffTimer = 0, auraTimer = 0, parryBuffT = 0, projectiles = [], enemyProjectiles = [], decals = [], leaves = [], weatherDrops = [], craftRoomMode = null;
+  let autoMode = false, autoDecisionTimer = 0, idleRegenTimer = 0, regenAccum = 0, timeOfDay = 0.25, weatherType = 'clear', comboCount = 0, comboTimer = 0, augModalOpen = false;
+
+  const getAugCount = id => (state.augments || []).filter(x => x === id).length;
+  function openAugmentModal() {
+    // 戦術オーグメント選択制度は廃止
+    state.pendingAugments = 0;
+    augModalOpen = false;
+    return;
+    augModalOpen = true;
+    const picks = [...AUGMENT_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+    mt.textContent = `🌟 戦術オーグメント選択（残り ${state.pendingAugments} 回）`;
+    mbody.innerHTML = `<div class="grid-list">${picks.map(p => `<div class="card"><h4>${p.name}</h4><p>${p.desc}</p><button class="small-btn" data-aug="${p.id}">この祝福を得る</button></div>`).join('')}</div>`;
+    mbody.querySelectorAll('[data-aug]').forEach(btn => {
+      btn.onclick = () => {
+        state.augments.push(btn.dataset.aug);
+        state.pendingAugments = Math.max(0, state.pendingAugments - 1);
+        augModalOpen = false;
+        mb.classList.remove('open');
+        hudDirty = true; scheduleSave();
+        showToast(`✨ ${btn.parentElement.querySelector('h4').textContent} を獲得！`);
+        if (state.pendingAugments > 0) setTimeout(openAugmentModal, 250);
+      };
+    });
+    mb.classList.add('open');
+  }
+
+  function getStatBreakdown() {
+    const job = getJob(), charObj = getChar(), w = getWeapon(), a = getArmor();
+    const lvAtk = (state.lv - 1) * (state.stage >= 50 ? 9.0 : 3.8);
+    const rawW = (w?.atk || 0) * (1 + (w?.enhanceLv || 0) * 0.12) * getQualityMult(w);
+    const wCap = Math.round(48 + state.stage * 22 + state.lv * 3.6);
+    const wAtk = Math.min(rawW, wCap);
+    const affW = AFFIXES.find(x => x.id === (w?.affix || 'none')) || AFFIXES[0];
+    const augAtkMul = 1 + Math.min(0.95, getAugCount('aug_atk') * 0.16);
+    const setAtkMul = hasDawnSet() ? 1.15 : 1.0;
+    const charAtkMul = charObj.id === 'c_aria' ? 1.10 : 1.0;
+    const passMul = getSkillPassiveMult();
+    const buffMul = (buffTimer > 0 ? 1.22 : 1.0) * (auraTimer > 0 ? 1.20 : 1.0) * (parryBuffT > 0 ? 1.35 : 1.0);
+    const atk = Math.max(1, Math.round((job.atk + lvAtk + wAtk) * affW.atkMul * augAtkMul * setAtkMul * charAtkMul * passMul * buffMul));
+
+    const lvDef = (state.lv - 1) * (state.stage >= 50 ? 3.8 : 1.4);
+    const rawA = (a?.def || 0) * (1 + (a?.enhanceLv || 0) * 0.10) * getQualityMult(a);
+    const aCap = Math.round(28 + state.stage * 12 + state.lv * 2.2);
+    const aDef = Math.min(rawA, aCap);
+    const affA = AFFIXES.find(x => x.id === (a?.affix || 'none')) || AFFIXES[0];
+    const setDefMul = hasAegisSet() ? 1.20 : 1.0;
+    const def = Math.max(0, Math.round((lvDef + aDef) * affA.defMul * setDefMul * passMul * (buffTimer > 0 ? 1.18 : 1.0)));
+    return { atk, def, affW };
+  }
+  const getAtk = () => getStatBreakdown().atk;
+  const getDef = () => getStatBreakdown().def;
+  const totalMatCount = () => Object.values(state.materials).reduce((a, b) => a + b, 0);
+
+  const canvas = document.getElementById('game-canvas'), ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const minimap = document.getElementById('minimap'), mctx = minimap.getContext('2d');
+
+  const player = {
+    x:BASE_X, y:BASE_Y+95, dirX:0, dirY:1, lockedTargetId:null,
+    atkCd:0, atkAnim:0, comboStep:0, comboResetT:0, atkBufferT:0,
+    heavyCd:0, heavyAnim:0, parryWindow:0, parryCd:0,
+    dashT:0, cdDash:0, cdS1:0, cdS2:0, invuln:0, flash:0, walkT:0, stepDist:0
+  };
+  const seals = [{ id:0, x:420, y:660, r:28 }, { id:1, x:WORLD_W-420, y:660, r:28 }, { id:2, x:WORLD_W/2, y:WORLD_H-220, r:28 }];
+  let chests = [], miniBosses = [], props = [], enemies = [], popups = [], slashes = [], particles = [], stageEnemies4 = [];
+  let hitstop = 0, shake = 0, spawnTimer = 0, hudDirty = true, worldTime = 0;
+
+  const CAMP_HOUSES = [
+    { x:BASE_X-155, y:BASE_Y-55, w:72, h:50, roof:'#b91c1c', wall:'#d6b48c', label:'宿屋' },
+    { x:BASE_X+85,  y:BASE_Y-55, w:72, h:50, roof:'#1d4ed8', wall:'#cbd5e1', label:'工房' },
+    { x:BASE_X-30,  y:BASE_Y-115,w:62, h:44, roof:'#15803d', wall:'#e2c799', label:'詰所' }
+  ];
+
+  function px(c, x, y, w, h, color) {
+    c.fillStyle = color;
+    c.fillRect(Math.floor(x / PIXEL_GRID) * PIXEL_GRID, Math.floor(y / PIXEL_GRID) * PIXEL_GRID, Math.max(PIXEL_GRID, Math.round(w / PIXEL_GRID) * PIXEL_GRID), Math.max(PIXEL_GRID, Math.round(h / PIXEL_GRID) * PIXEL_GRID));
+  }
+  function drawPixelArc(c, cx, cy, r, startA, endA, color, thickness = 8, stepAng = 0.14) {
+    c.fillStyle = color;
+    for (let a = startA; a <= endA; a += stepAng) {
+      px(c, cx + Math.cos(a) * r - thickness / 2, cy + Math.sin(a) * r - thickness / 2, thickness, thickness, color);
+    }
+  }
+  function drawPixelCircleOutline(c, cx, cy, r, color, thickness = 6) {
+    drawPixelArc(c, cx, cy, r, 0, Math.PI * 2, color, thickness, 0.18);
+  }
+
+  function addDecal(kind, x, y, angle = 0, color = 'rgba(0,0,0,0.28)') {
+    if (decals.length > 160) decals.shift();
+    decals.push({ kind, x, y, angle, color, life: kind === 'slash' ? 7.0 : 4.5 });
+  }
+
+  function getMicroBiome(wx, wy) {
+    if (Math.hypot(wx - BASE_X, wy - BASE_Y) < 210) return 'soil';
+    if (Math.hypot(wx - 280, wy - 1020) < 130) return 'water';
+    const gx = Math.floor(wx / 22), gy = Math.floor(wy / 22);
+    const wave = Math.sin(gx * 0.14 + state.stage * 1.7) + Math.cos(gy * 0.14 - state.stage * 1.1);
+    const patch = Math.sin((gx + gy) * 0.23 + state.stage);
+    const stMod = state.stage % 5;
+    if (stMod === 1) return patch > 0.55 ? 'sand' : (wave < -0.95 ? 'soil' : 'grass');
+    if (stMod === 2) return patch > 0.35 ? 'sand' : (wave > 0.85 ? 'soil' : 'accent');
+    if (stMod === 3) return patch < -0.45 ? 'sand' : (wave > 0.7 ? 'accent' : 'grass');
+    if (stMod === 4) return patch > 0.25 ? 'soil' : (wave < -0.7 ? 'sand' : 'accent');
+    return patch > 0.4 ? 'sand' : 'grass';
+  }
+  function biomeColor(b, alt, th) {
+    if (b === 'water') return alt ? '#1d6fa5' : '#155987';
+    if (b === 'soil')   return alt ? th.accentA : th.accentB;
+    if (b === 'sand')   return alt ? th.altA : th.altB;
+    if (b === 'accent') return alt ? th.accentA : th.primaryB;
+    return alt ? th.primaryA : th.primaryB;
+  }
+
+  function generateProps() {
+    props = [];
+    for (let i = 0; i < 56; i++) {
+      const x = 140 + Math.random() * (WORLD_W - 280), y = 390 + Math.random() * (WORLD_H - 510);
+      if (Math.hypot(x - BASE_X, y - BASE_Y) < 230 || Math.hypot(x - WORLD_W / 2, y - WORLD_H / 2) < 170) continue;
+      if (seals.some(s => Math.hypot(x - s.x, y - s.y) < 120)) continue;
+      props.push({ type: i % 2 === 0 ? 'tree' : 'rock', x, y, r: i % 2 === 0 ? 22 : 20, hp: i % 2 === 0 ? 30 : 45 });
+    }
+    chests = [
+      { id: 'ch_1', x: 320, y: 420, label: '北西宝箱' },
+      { id: 'ch_2', x: WORLD_W - 320, y: 420, label: '北東宝箱' },
+      { id: 'ch_3', x: 260, y: WORLD_H - 210, label: '南西宝箱' }
+    ];
+    leaves = Array.from({ length: 24 }, () => ({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, vy: 18 + Math.random() * 14, vx: -14 + Math.random() * 10 }));
+    weatherDrops = Array.from({ length: 70 }, () => ({ x: Math.random() * CANVAS_W, y: Math.random() * CANVAS_H, spd: 260 + Math.random() * 140 }));
+  }
+
+  const stageScale = st => {
+    if (st <= 10) return 1 + (st - 1) * 0.20;
+    if (st <= 50) return 2.80 + (st - 10) * 0.36;
+    return 17.20 + (st - 50) * 0.85;
+  };
+  function getLevelGapFactor() {
+    const recLv = state.stage * 5;
+    const diff = state.lv - recLv;
+    if (diff >= 10) return Math.min(2.0, 1 + diff * 0.025);
+    return 1.0;
+  }
+
+  function pickStageEnemies(st) {
+    if (st === 1) {
+      return [
+        { id:1001, name:'ウルフ', shape:'beast', trait:'chase', isRare:false, stageTier:1, baseColor:'#d97706' },
+        { id:1002, name:'スケルトン', shape:'undead', trait:'armor', isRare:false, stageTier:1, baseColor:'#e2e8f0' },
+        { id:1003, name:'マンドラゴラ', shape:'plant', trait:'heal', isRare:true, stageTier:1, baseColor:'#4ade80' },
+        { id:1004, name:'山賊', shape:'humanoid', trait:'flee', isRare:true, stageTier:1, baseColor:'#f97316' }
+      ];
+    }
+    const baseIdx = (st - 1) * 4;
+    return [ENEMIES_400[baseIdx%400], ENEMIES_400[(baseIdx+1)%400], ENEMIES_400[(baseIdx+2)%400], ENEMIES_400[(baseIdx+3)%400]];
+  }
+
+  let enemyUidSeq = 1;
+  function spawnNaturalEnemy() {
+    if (craftRoomMode) return;
+    const gap = getLevelGapFactor();
+    const maxMob = Math.round(14 * gap);
+    const mobs = enemies.filter(e => !e.isBoss && !e.isMiniBoss);
+    if (mobs.length >= maxMob) return;
+    const burst = (gap > 1.25 && mobs.length < maxMob - 2) ? 2 : 1;
+    for (let b = 0; b < burst; b++) {
+      const tpl = stageEnemies4[Math.floor(Math.random() * stageEnemies4.length)];
+      const isNight = timeOfDay > 0.72 || timeOfDay < 0.16;
+      const sc = stageScale(state.stage) * (isNight ? 1.12 : 1.0);
+      const isElite = tpl.isRare || (gap > 1.2 && Math.random() < 0.25);
+      const maxHp = Math.round(62 * sc * (isElite ? 1.95 : 1.20));
+      enemies.push({
+        ...tpl, uid: enemyUidSeq++, name: (isNight ? '🌙 ' : '') + (isElite ? '★ ' : '') + tpl.name,
+        isBoss:false, isMiniBoss:false, phase:1, evolved:false,
+        x:150+Math.random()*(WORLD_W-300), y:410+Math.random()*(WORLD_H-530),
+        hp:maxHp, maxHp, atk:Math.round(15.5*sc*(isElite?1.50:1.25)), spd:tpl.trait==='flee'?108:(isElite?102:78),
+        r:tpl.shape==='golem'||tpl.shape==='dragon'?24:18, cd:0, healCd:3.2, flash:0, slowT:0, stunT:0, dotT:0, dotDmg:0, vx:0, vy:0, brk:0, maxBrk:isElite?70:45, breakT:0
+      });
+    }
+  }
+
+  function spawnCenterBoss() {
+    if (state.bossSpawned || craftRoomMode) return;
+    state.bossSpawned = true;
+    const tpl = stageEnemies4[3], sc = stageScale(state.stage), maxHp = Math.round(220 * sc);
+    enemies.push({
+      ...tpl, uid: enemyUidSeq++, name:`【BOSS】${tpl.name}`, isRare:true, isBoss:true, isMiniBoss:false, phase:1,
+      x:WORLD_W/2, y:WORLD_H/2, hp:maxHp, maxHp, atk:Math.round(14.5*sc), spd:78, r:38,
+      cd:0.75, patternIdx:0, telegraphT:0, flash:0, slowT:0, stunT:0, dotT:0, dotDmg:0, vx:0, vy:0, brk:0, maxBrk:160, breakT:0
+    });
+    flashScreen('#fb7185'); shake = 12; showToast('⚠ 封印解除！中央にBOSS出現（HP50%で第2形態）'); hudDirty = true;
+  }
+
+  function setupStage(num) {
+    state.stage = Math.min(100, Math.max(1, num));
+    state.seals = [false,false,false]; state.bossSpawned = false; state.bossCleared = false;
+    summons = []; projectiles = []; enemyProjectiles = []; decals = []; buffTimer = 0; auraTimer = 0; parryBuffT = 0;
+    document.getElementById('btn-next').style.display = 'none';
+    enemies = []; player.x = BASE_X; player.y = BASE_Y + 95; player.lockedTargetId = null;
+    weatherType = ['clear','rain','snow','fog'][state.stage % 4];
+    generateProps(); stageEnemies4 = pickStageEnemies(state.stage);
+    const initCount = Math.min(20, Math.round(14 * getLevelGapFactor()));
+    for (let i = 0; i < initCount; i++) spawnNaturalEnemy();
+    miniBosses = seals.map((s, idx) => {
+      const tpl = stageEnemies4[idx % stageEnemies4.length], sc = stageScale(state.stage);
+      return { ...tpl, uid: enemyUidSeq++, name:`【中BOSS】${tpl.name}`, isMiniBoss:true, isRare:true, anchorX:s.x, anchorY:s.y, orbitAngle:idx*2.1,
+        x:s.x+Math.cos(idx*2.1)*76, y:s.y+Math.sin(idx*2.1)*76, hp:Math.round(100*sc), maxHp:Math.round(100*sc),
+        atk:Math.round(8.2*sc), spd:76, r:26, cd:1.2+idx*0.4, chargeT:0, flash:0, slowT:0, stunT:0, dotT:0, dotDmg:0, vx:0, vy:0, brk:0, maxBrk:95, breakT:0 };
+    });
+    enemies.push(...miniBosses);
+    checkAchievements(); hudDirty = true; scheduleSave();
+    showToast(`STAGE ${state.stage}【${getTheme(state.stage).name}】適正Lv.${state.stage*5}`);
+  }
+
+  function checkAchievements() {
+    let newly = false;
+    for (const a of ACHIEVEMENTS) {
+      if (!a.goal()) continue;
+      const cands = SKILLS_CATALOG.filter(s => s.cat === a.unlockCat).slice(0, a.count);
+      const locked = cands.filter(s => !state.unlockedSkills.includes(s.id));
+      if (locked.length) { locked.forEach(s => state.unlockedSkills.push(s.id)); newly = true; showToast(`🏆 実績「${a.name}」！${a.unlockCat}スキル+${locked.length}解放`); }
+    }
+    if (newly) scheduleSave();
+  }
+
+  function flashScreen(color='#fff') { const el = document.getElementById('flash-screen'); el.style.background = color; el.style.opacity = '0.25'; setTimeout(() => { el.style.opacity = '0'; }, 80); }
+  function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(showToast._t); showToast._t = setTimeout(() => el.classList.remove('show'), 2200); }
+  function addPopup(x, y, text, color='#fff', size=16) { if (popups.length > 40) popups.shift(); popups.push({ x, y, text, color, size, vy:-48, life:0.85 }); }
+  function spawnParticles(x, y, color, count=6) {
+    for (let i = 0; i < Math.min(count, 14); i++) {
+      if (particles.length > 90) particles.shift();
+      const a = Math.random() * Math.PI * 2, s = 50 + Math.random() * 110;
+      particles.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, color, life:0.35+Math.random()*0.2 });
+    }
+  }
+
+  function onEnemyKilled(e) {
+    state.kills++;
+    if (player.lockedTargetId === e.uid) player.lockedTargetId = null;
+    const st = state.stage, j = getJob();
+    const econMul = 1 + getAugCount('aug_exp') * 0.25;
+    const recLv = st * 5;
+    const underDogMul = state.lv < recLv ? Math.min(1.45, 1 + (recLv - state.lv) * 0.03) : 1.0;
+    const overPenalty = state.lv > recLv + 18 ? 0.55 : 1.0;
+    const expGain = Math.max(3, Math.round((14 + st * 6.5) * econMul * underDogMul * overPenalty * (e.isBoss ? 8.0 : e.isMiniBoss ? 3.4 : e.isRare ? 2.0 : 1)));
+    const goldGain = Math.round((16 + st * 8.5) * econMul * underDogMul * (e.isBoss ? 9.5 : e.isMiniBoss ? 4.2 : e.isRare ? 3.0 : 1) * (j.id === 'cook' ? 1.3 : 1));
+
+    state.exp += expGain; state.gold += goldGain;
+    addPopup(e.x-14, e.y-30, `+${goldGain}G`, '#fde047', 15);
+    addPopup(e.x+16, e.y-48, `+${expGain}EXP`, '#2dd4bf', 14);
+    const matId = Math.min(99, (st-1) + Math.floor(Math.random()*4));
+    state.materials[matId] = (state.materials[matId] || 0) + (e.isBoss ? 4 : (e.shape==='beast'&&j.id==='shepherd'?2:1));
+    if (e.isBoss) {
+      state.bossCleared = true;
+      state.pendingAugments = 0;
+      document.getElementById('btn-next').style.display = 'block';
+      flashScreen('#fbbf24');
+      showToast(`🎉 STAGE ${st} クリア！`);
+      
+    } else if (e.isMiniBoss && Math.random() < 0.35) {
+      state.pendingAugments = 0;
+      
+    }
+    while (state.exp >= state.expNext) {
+      state.exp -= state.expNext; state.lv++; state.expNext = Math.round(50 * (1 + state.lv * 0.08));
+      state.maxHp += (state.stage >= 50 ? 52 : 20); state.maxMp += 7; state.hp = state.maxHp; state.mp = state.maxMp;
+      playSfx('lvl'); showToast(`✨ LEVEL UP! Lv.${state.lv}`);
+    }
+    checkAchievements(); hudDirty = true; scheduleSave();
+  }
+
+  function resolveAimDirection() {
+    let target = enemies.find(e => e.uid === player.lockedTargetId) || null;
+    if (!target) {
+      let bestScore = Infinity;
+      const curAng = Math.atan2(player.dirY, player.dirX);
+      for (const e of enemies) {
+        const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
+        if (d > 380) continue;
+        const ang = Math.atan2(dy, dx);
+        const diff = Math.abs(Math.atan2(Math.sin(ang - curAng), Math.cos(ang - curAng)));
+        const score = d + diff * 140;
+        if (diff <= 0.95 && score < bestScore) { bestScore = score; target = e; }
+      }
+      if (target) player.lockedTargetId = target.uid;
+    }
+    if (target) {
+      const dx = target.x - player.x, dy = target.y - player.y, d = Math.hypot(dx, dy);
+      if (d > 4 && d < 460) {
+        const tx = dx / d, ty = dy / d;
+        const bx = player.dirX * 0.22 + tx * 0.78, by = player.dirY * 0.22 + ty * 0.78;
+        const bl = Math.hypot(bx, by) || 1;
+        player.dirX = bx / bl; player.dirY = by / bl;
+      }
+    }
+    return Math.atan2(player.dirY, player.dirX);
+  }
+
+  function damageEnemiesAndProps(cx, cy, rad, mult, opts = {}) {
+    if (craftRoomMode) return;
+    const { isSkill=false, isHeavy=false, kbForce=120, stunSec=0.22, reaction='FLINCH', coneAng=null, coneHalf=0.95 } = opts;
+    let hit = false;
+    const j = getJob(), wEl = getWeapon()?.element || 'none', elDot = ELEMENTS[wEl]?.dot || '#f8fafc';
+    const wVis = WEAPON_VISUALS[j.weapon] || WEAPON_VISUALS.sword;
+    const baneMult = state.workshopBaneT > 0 ? 1.22 : 1.0;
+    const stat = getStatBreakdown();
+
+    for (let i = props.length - 1; i >= 0; i--) {
+      const p = props[i];
+      if (Math.hypot(p.x - cx, p.y - cy) <= rad + p.r) {
+        p.hp -= Math.max(1, Math.round(stat.atk * mult * baneMult)); spawnParticles(p.x, p.y, '#cbd5e1', 5);
+        if (p.hp <= 0) {
+          const mId = Math.min(99, (state.stage-1) + Math.floor(Math.random()*3));
+          state.materials[mId] = (state.materials[mId] || 0) + (p.type==='tree'&&j.id==='farmer'?2:1);
+          props.splice(i, 1); hudDirty = true;
+        }
+      }
+    }
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i], dx = e.x - player.x, dy = e.y - player.y, distToPlayer = Math.hypot(dx, dy);
+      const distToCenter = Math.hypot(e.x - cx, e.y - cy);
+      let inCone = true;
+      if (coneAng !== null && distToPlayer > e.r + 12) {
+        const ang = Math.atan2(dy, dx);
+        const diff = Math.abs(Math.atan2(Math.sin(ang - coneAng), Math.cos(ang - coneAng)));
+        inCone = diff <= coneHalf;
+      }
+      if (inCone && distToCenter <= rad + e.r) {
+        const critChance = Math.min(0.80, (j.id==='fighter'?0.32:0.18) + (getChar().id==='c_noct'?0.10:0) + stat.affW.critAdd + Math.min(0.30, getAugCount('aug_crit')*0.12));
+        const crit = Math.random() < critChance;
+        const armorScale = (e.trait === 'armor' && !isHeavy) ? 0.65 : 1.0;
+        const brkAdd = (isHeavy ? 34 : (j.id === 'fighter' ? 18 : 13)) * (1 + Math.min(1.0, getAugCount('aug_break')*0.25));
+        e.brk = (e.brk || 0) + brkAdd;
+        let breakBurst = 1.0;
+        if (e.brk >= (e.maxBrk || 50) && e.breakT <= 0) {
+          e.brk = 0; e.breakT = 3.2; breakBurst = 1.35;
+          state.mp = Math.min(state.maxMp, state.mp + 10);
+          state.gold += 8 + state.stage * 2;
+          addPopup(e.x, e.y-e.r-28, 'BREAK! +MP', '#38bdf8', 20);
+          spawnParticles(e.x, e.y, '#38bdf8', 12);
+        }
+        const breakMul = e.breakT > 0 ? 1.45 : 1.0;
+        comboCount++; comboTimer = 3.4;
+        const comboMul = 1 + Math.min(0.60, comboCount * 0.02);
+        const dmg = Math.max(1, Math.round(stat.atk * mult * baneMult * armorScale * breakMul * breakBurst * comboMul * (isSkill&&(j.id==='mage'||j.id==='grand_sage')?1.25:1) * (crit?1.65:1)));
+        const vampRate = stat.affW.drain + getAugCount('aug_vamp') * 0.03;
+        if (vampRate > 0) state.hp = Math.min(state.maxHp, state.hp + Math.max(1, Math.round(dmg * vampRate)));
+        if (parryBuffT > 0 && !isSkill) parryBuffT = 0;
+        e.hp -= dmg; e.flash = 0.16; e.stunT = Math.max(e.stunT, stunSec + (e.breakT>0?0.35:0)); hit = true;
+        if (e.isBoss && e.phase === 1 && e.hp <= e.maxHp * 0.5) {
+          e.phase = 2; e.spd *= 1.32; e.atk = Math.round(e.atk * 1.22); e.baseColor = '#f43f5e';
+          flashScreen('#c084fc'); shake = 14; showToast('🔥 BOSS 第2形態覚醒！攻撃パターン変化！');
+        }
+        if (e.trait === 'evolve' && !e.evolved && e.hp <= e.maxHp * 0.45) {
+          e.evolved = true; e.r += 6; e.atk = Math.round(e.atk * 1.28); e.name = '進化 ' + e.name;
+        }
+        if (!e.isBoss && distToCenter > 0.1) {
+          const kScale = e.isMiniBoss ? 0.35 : (reaction === 'KNOCKBACK' ? 1.85 : 1.0);
+          e.vx = ((e.x - cx) / distToCenter) * kbForce * kScale; e.vy = ((e.y - cy) / distToCenter) * kbForce * kScale;
+        }
+        if (isSkill || wEl === 'ice') e.slowT = 3.0;
+        if (isSkill || wEl === 'fire') { e.dotT = 3.0; e.dotDmg = Math.max(1, Math.round(dmg * 0.15)); }
+        if (wEl === 'lightning') e.stunT = Math.max(e.stunT, 0.45);
+        addDecal('slash', e.x, e.y + 8, Math.atan2(dy, dx), wEl === 'fire' ? 'rgba(249,115,22,0.35)' : 'rgba(15,23,42,0.32)');
+        addPopup(e.x, e.y - e.r - 8, crit ? `CRIT ${dmg}!` : (reaction==='KNOCKBACK'?`吹き飛び ${dmg}`:`${dmg}`), crit?'#fde047':'#fff', crit?20:16);
+        spawnParticles(e.x, e.y, crit ? '#fde047' : elDot, crit ? 10 : 6);
+        if (e.hp <= 0) { onEnemyKilled(e); enemies.splice(i, 1); }
+      }
+    }
+    if (hit) {
+      hitstop = Math.max(hitstop, isHeavy ? 0.045 : (isSkill ? 0.028 : wVis.hitstop));
+      shake = Math.max(shake, isHeavy ? 11 : (isSkill ? 8 : 4));
+    }
+  }
+
+  function doAttack() {
+    if (craftRoomMode) { showToast('工房はセーフティゾーンです'); return; }
+    player.atkBufferT = 0.18;
+    if (player.atkCd > 0) return;
+    player.atkBufferT = 0;
+    player.comboStep = (player.comboResetT > 0) ? ((player.comboStep % 3) + 1) : 1;
+    player.comboResetT = 1.4;
+    const step = player.comboStep, isFinisher = step === 3;
+    const hasteMult = state.workshopHasteT > 0 ? 0.82 : 1.0;
+    player.atkCd = (isFinisher ? 0.24 : 0.16) * hasteMult;
+    player.atkAnim = 0.16;
+
+    const j = getJob(), wEl = getWeapon()?.element || 'none', elInfo = ELEMENTS[wEl] || ELEMENTS.none;
+    const wVis = WEAPON_VISUALS[j.weapon] || WEAPON_VISUALS.sword;
+    const treeNode = getSlashTreeNode();
+    const comboMult = (step === 1 ? 1.0 : (step === 2 ? 1.30 : 1.78)) * (isFinisher && treeNode.id==='t_heavy' ? 1.25 : treeNode.mult);
+    const ang = resolveAimDirection();
+    const reach = (j.weapon === 'bow' || j.weapon === 'staff') ? 76 : (isFinisher ? 44 : 36);
+    const rad   = (j.weapon === 'bow' || j.weapon === 'staff') ? 32 : (isFinisher ? 34 : 26);
+    const ax = player.x + Math.cos(ang) * reach, ay = player.y + Math.sin(ang) * reach;
+    idleRegenTimer = 0; playSfx(isFinisher ? 'combo3' : 'atk');
+
+    if (j.weapon === 'bow') {
+      const count = isFinisher ? 3 : 1;
+      for (let k = 0; k < count; k++) {
+        const a = ang + (k - (count - 1) / 2) * 0.11;
+        projectiles.push({ kind:'arrow', x:player.x+Math.cos(a)*16, y:player.y+Math.sin(a)*16, vx:Math.cos(a)*640, vy:Math.sin(a)*640, angle:a, life:0.75, color:elInfo.color, mult:comboMult, pierce:auraTimer>0 });
+      }
+    } else if (j.weapon === 'staff' || j.weapon === 'tome') {
+      projectiles.push({ kind:'magic', x:player.x+Math.cos(ang)*18, y:player.y+Math.sin(ang)*18, vx:Math.cos(ang)*480, vy:Math.sin(ang)*480, angle:ang, life:0.7, color:j.weapon==='tome'?'#c084fc':elInfo.color, mult:comboMult*1.15, pierce:auraTimer>0 });
+      slashes.push({ x:ax, y:ay, r:36*(isFinisher?1.2:1), angle:ang, life:0.18, color:wVis.shape==='sigil'?'#c084fc':'#38bdf8', circle:true, shape:wVis.shape });
+      damageEnemiesAndProps(ax, ay, rad, comboMult*1.15, { kbForce:115, stunSec:0.24 });
+    } else {
+      const arcStart = step === 1 ? ang - 0.95 : (step === 2 ? ang + 0.95 : ang - 1.15);
+      const arcEnd   = step === 1 ? ang + 0.95 : (step === 2 ? ang - 0.95 : ang + 1.15);
+      slashes.push({ x:player.x, y:player.y, r:(rad+16)*wVis.trail, startA:arcStart, endA:arcEnd, sweep:step===2?-1:1, life:0.18, color:isFinisher?'#fde047':elInfo.color, width:isFinisher?12:8, shape:wVis.shape });
+      damageEnemiesAndProps(ax, ay, rad, comboMult, {
+        kbForce: isFinisher ? 250 : (step === 2 ? 145 : 95),
+        stunSec: isFinisher ? 0.50 : 0.22,
+        reaction: isFinisher ? 'KNOCKBACK' : 'FLINCH',
+        coneAng: ang, coneHalf: isFinisher ? 1.15 : 0.95
+      });
+      if (isFinisher || auraTimer > 0 || treeNode.id === 't_flurry' || treeNode.id === 't_twin') {
+        const waveMult = auraTimer > 0 ? 1.50 : 1.18;
+        if (treeNode.id === 't_twin') {
+          for (const off of [-0.22, 0.22]) projectiles.push({ kind:'wave', x:player.x+Math.cos(ang+off)*24, y:player.y+Math.sin(ang+off)*24, vx:Math.cos(ang+off)*560, vy:Math.sin(ang+off)*560, angle:ang+off, life:0.24, color:'#c084fc', mult:waveMult*0.85, pierce:true });
+        } else if (treeNode.id === 't_cross' && isFinisher) {
+          for (let k=0;k<4;k++){const a=ang+k*Math.PI/2;projectiles.push({kind:'wave',x:player.x+Math.cos(a)*20,y:player.y+Math.sin(a)*20,vx:Math.cos(a)*540,vy:Math.sin(a)*540,angle:a,life:0.45,color:'#fde047',mult:waveMult*0.9,pierce:true});}
+        } else {
+          projectiles.push({ kind:'wave', x:player.x+Math.cos(ang)*24, y:player.y+Math.sin(ang)*24, vx:Math.cos(ang)*540, vy:Math.sin(ang)*540, angle:ang, life:0.22, color:auraTimer>0?'#e879f9':elInfo.color, mult:waveMult, pierce:auraTimer>0 });
+        }
+      }
+    }
+    document.getElementById('combo-hint').textContent = `段${step}/3`;
+  }
+
+  function doHeavyAttack() {
+    if (craftRoomMode || player.heavyCd > 0) return;
+    const augCdMul = Math.max(0.55, 1 - getAugCount('aug_atk') * 0.12);
+    player.heavyCd = 1.9 * augCdMul; player.heavyAnim = 0.30; player.invuln = Math.max(player.invuln, 0.28);
+    const ang = resolveAimDirection();
+    player.x = Math.max(30, Math.min(WORLD_W-30, player.x + Math.cos(ang) * 44));
+    player.y = Math.max(30, Math.min(WORLD_H-30, player.y + Math.sin(ang) * 44));
+    addDecal('slash', player.x, player.y + 10, ang, 'rgba(251,146,60,0.45)');
+    slashes.push({ x:player.x, y:player.y, r:86, startA:ang-1.25, endA:ang+1.25, sweep:1, life:0.26, color:'#fb923c', width:13, shape:'quake' });
+    playSfx('heavy');
+    const setBonus = hasDawnSet() ? 1.2 : 1.0;
+    damageEnemiesAndProps(player.x + Math.cos(ang)*32, player.y + Math.sin(ang)*32, 52, 2.65 * setBonus, {
+      isHeavy:true, kbForce:330, stunSec:0.85, reaction:'KNOCKBACK', coneAng:ang, coneHalf:1.25
+    });
+    showToast('💥 踏み込み強撃！');
+  }
+
+  function doParry() {
+    if (player.parryCd > 0) return;
+    player.parryCd = 1.3; player.parryWindow = 0.45; player.invuln = Math.max(player.invuln, 0.45);
+    slashes.push({ x:player.x, y:player.y, r:52, life:0.22, color:'#38bdf8', circle:true });
+    playSfx('parry'); showToast('🛡 パリィ構え！');
+  }
+
+  function doDash() { if (player.cdDash > 0) return; player.cdDash = 1.15; player.dashT = 0.19; player.invuln = 0.30; }
+
+  function doSkill1() {
+    if (craftRoomMode) { showToast('工房はセーフティゾーンです'); return; }
+    if (state.lv < 5) { showToast('技1は Lv.5 で解放'); return; }
+    const sk = SKILLS_CATALOG.find(s => s.id === state.eqSkill1) || SKILLS_CATALOG[0];
+    const ang = resolveAimDirection();
+    if (auraTimer > 0) {
+      auraTimer = 0; player.cdS1 = Math.max(2.0, sk.cd * 0.58);
+      for (let k = 0; k < 4; k++) {
+        const a = ang + k * (Math.PI / 2);
+        projectiles.push({ kind:'wave', x:player.x+Math.cos(a)*20, y:player.y+Math.sin(a)*20, vx:Math.cos(a)*580, vy:Math.sin(a)*580, angle:a, life:0.55, color:'#fde047', mult:sk.mult*0.95, pierce:true });
+      }
+      slashes.push({ x:player.x, y:player.y, r:118, life:0.30, color:'#fde047', circle:true });
+      damageEnemiesAndProps(player.x, player.y, 124, sk.mult * 1.45, { isSkill:true, isHeavy:true, kbForce:350, stunSec:0.9, reaction:'KNOCKBACK' });
+      playSfx('combo3'); showToast('⚡ オーラ解放フィニッシュ！'); hudDirty = true; return;
+    }
+    if (player.cdS1 > 0 || state.mp < sk.mp) return;
+    state.mp -= sk.mp; idleRegenTimer = 0; auraTimer = 8.0; playSfx('aura');
+    for (let k = -1; k <= 1; k++) {
+      const a = ang + k * 0.18;
+      projectiles.push({ kind:'wave', x:player.x+Math.cos(a)*22, y:player.y+Math.sin(a)*22, vx:Math.cos(a)*520, vy:Math.sin(a)*520, angle:a, life:0.52, color:'#c084fc', mult:sk.mult*0.8, pierce:true });
+    }
+    slashes.push({ x:player.x, y:player.y, r:88, life:0.24, color:'#c084fc', circle:true });
+    damageEnemiesAndProps(player.x, player.y, 92, sk.mult * 0.9, { isSkill:true, kbForce:210, stunSec:0.48, reaction:'KNOCKBACK' });
+    showToast('✦ オーラ纏い発動！通常攻撃で斬撃波／再押下で解放');
+    hudDirty = true;
+  }
+
+  function doSkill2() {
+    if (craftRoomMode) { showToast('工房はセーフティゾーンです'); return; }
+    if (state.lv < 12) { showToast('技2は Lv.12 で解放'); return; }
+    const sk = SKILLS_CATALOG.find(s => s.id === state.eqSkill2) || SKILLS_CATALOG[0];
+    if (player.cdS2 > 0 || state.mp < sk.mp) return;
+    state.mp -= sk.mp; idleRegenTimer = 0; player.cdS2 = sk.cd; playSfx('skill');
+    if (sk.cat === '回復' || sk.cat === '防御') { state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.38)); player.invuln = Math.max(player.invuln, 1.2); }
+    if (sk.cat === '補助・強化') { buffTimer = 8.5; showToast('✨ 能力強化バフ発動(8.5秒)！'); }
+    if (sk.cat === '召喚') { summons.push({ x:player.x+36, y:player.y, life:15, cd:0.4 }); showToast('🐾 使い魔を召喚！'); }
+    slashes.push({ x:player.x, y:player.y, r:100, life:0.24, color:'#38bdf8', circle:true });
+    damageEnemiesAndProps(player.x, player.y, 106, sk.mult, { isSkill:true, kbForce:230, stunSec:0.52, reaction:'KNOCKBACK' });
+    hudDirty = true;
+  }
+  function usePotion() {
+    if (state.potions <= 0 || state.hp >= state.maxHp) return;
+    state.potions--;
+    const bonus = (getJob().id==='alchemist'||getJob().id==='cook'||getChar().id==='c_lyra') ? 0.72 : 0.52;
+    state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * bonus));
+    hudDirty = true; scheduleSave();
+  }
+
+  function toggleAutoMode() {
+    autoMode = !autoMode;
+    document.getElementById('hud-auto-btn').textContent = autoMode ? 'AUTO:ON' : 'AUTO:OFF';
+    document.getElementById('hud-auto-btn').classList.toggle('auto-on', autoMode);
+    document.getElementById('btn-auto').classList.toggle('auto-active', autoMode);
+    showToast(autoMode ? '🤖 自動操作 ON' : '✋ 自動操作 OFF');
+  }
+
+  function applyWorkshopProgress(dt) {
+    if (state.workshopHasteT > 0) state.workshopHasteT = Math.max(0, state.workshopHasteT - dt);
+    if (state.workshopBaneT > 0) state.workshopBaneT = Math.max(0, state.workshopBaneT - dt);
+    let rem = dt;
+    while (rem > 0 && state.craftQueue.length > 0) {
+      const job = state.craftQueue[0];
+      if (rem >= job.remaining) {
+        rem -= job.remaining;
+        state.craftQueue.shift();
+        state.craftCount++;
+        state.craftSkillExp += 20;
+        while (state.craftSkillExp >= state.craftSkillLv * 60) { state.craftSkillExp -= state.craftSkillLv * 60; state.craftSkillLv++; }
+        if (job.kind === 'haste') state.workshopHasteT = Math.max(state.workshopHasteT, 90);
+        else if (job.kind === 'bane') state.workshopBaneT = Math.max(state.workshopBaneT, 90);
+        else if (job.kind === 'potion') { state.potions += 2; state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.35)); }
+        else if (job.kind === 'ingot') { const mId = Math.min(99, state.stage + 3); state.materials[mId] = (state.materials[mId] || 0) + 2; }
+        playSfx('craftOk');
+        showToast(`✅ 工房完了: ${job.name}`);
+        hudDirty = true;
+      } else {
+        job.remaining -= rem;
+        rem = 0;
+      }
+    }
+  }
+
+  let miniOpen = false, miniCtx = null, miniRAF = 0;
+  const miniOverlay = document.getElementById('mini-overlay'), miniCanvas = document.getElementById('mini-canvas'), m2 = miniCanvas.getContext('2d');
+  function rollRarityForCraft(score, cap) {
+    const ratio = score / Math.max(1, cap);
+    if (state.stage <= 10) {
+      if (ratio < 0.35 && Math.random() < 0.35) return null;
+      const weights = [{id:'N',w:72},{id:'R',w:20},{id:'SR',w:6},{id:'SSR',w:1.8},{id:'SSSR',w:0.15},{id:'UR',w:0.05}];
+      let r = Math.random() * weights.reduce((a,b)=>a+b.w,0);
+      for (const x of weights) { r -= x.w; if (r <= 0) return x.id; }
+      return 'N';
+    }
+    return ratio < 0.35 ? null : RARITIES[Math.min(5, Math.floor(ratio * 3.0))].id;
+  }
+  function rollQualityForCraft(score, cap) {
+    const ratio = score / Math.max(1, cap) + (state.benchLv - 1) * 0.14;
+    if (ratio >= 1.55) return QUALITY_TIERS[3];
+    if (ratio >= 1.15) return QUALITY_TIERS[2];
+    if (ratio >= 0.75) return QUALITY_TIERS[1];
+    return QUALITY_TIERS[0];
+  }
+  function startCraftGame(matIds, slot, element='none') {
+    const mats = matIds.map(id => MATERIALS[id]);
+    const bestMat = mats.reduce((a,b) => b.tier > a.tier ? b : a, mats[0]);
+    const j = getJob(), skillBonus = 1 + (state.craftSkillLv - 1) * 0.06 + (state.benchLv - 1) * 0.06;
+    miniOpen = true; miniOverlay.classList.add('open');
+    document.getElementById('mini-cap').textContent = bestMat.scoreCap;
+    miniCtx = { bestMat, slot, element, mult:skillBonus*((slot==='weapon'&&(j.id==='blacksmith'||j.id==='grand_art'))?1.25:1), score:0, t:0, px:220, objs:[], spawnT:0, last:performance.now() };
+    const finish = () => {
+      if (!miniOpen) return; miniOpen = false; cancelAnimationFrame(miniRAF); miniOverlay.classList.remove('open');
+      state.craftCount++; state.craftSkillExp += 25;
+      while (state.craftSkillExp >= state.craftSkillLv * 60) { state.craftSkillExp -= state.craftSkillLv * 60; state.craftSkillLv++; showToast(`🔨 生産スキル Lv.${state.craftSkillLv} 上昇！`); }
+      checkAchievements();
+      const scoreInt = Math.floor(miniCtx.score);
+      const rarityId = rollRarityForCraft(scoreInt, bestMat.scoreCap);
+      if (!rarityId) {
+        state.materials[bestMat.id] = (state.materials[bestMat.id] || 0) + 1;
+        document.getElementById('reveal-badge').textContent = '製作失敗…（素材1個還元）'; document.getElementById('reveal-overlimit').textContent = '余熱で素材を1個回収しました';
+        document.getElementById('reveal-rarity').textContent = '[ FAIL ]'; document.getElementById('reveal-rarity').className = 'tag-N';
+        playSfx('craftNg'); document.getElementById('reveal-name').textContent = '成形が不安定だった'; document.getElementById('reveal-stat').textContent = `生産スキルLv.${state.craftSkillLv}`;
+        document.getElementById('craft-reveal').classList.add('open'); hudDirty = true; scheduleSave(); return;
+      }
+      const rInfo = RARITIES.find(r => r.id === rarityId) || RARITIES[0];
+      const qInfo = rollQualityForCraft(scoreInt, bestMat.scoreCap);
+      const tpl = (slot === 'weapon' ? WEAPONS_100 : ARMORS_100)[Math.min(99, bestMat.id)];
+      const finalStat = Math.round((slot === 'weapon' ? tpl.capAtk : tpl.capDef) * rInfo.mult * qInfo.mult * skillBonus);
+      const setId = slot === 'weapon' ? 'dawn' : 'aegis';
+      const affPick = AFFIXES[Math.floor(Math.random()*AFFIXES.length)];
+      const item = { uid:'eq_'+Date.now()+'_'+Math.floor(Math.random()*9999), slot, kind:tpl.kind, name:(affPick.name||'')+tpl.name, affix:affPick.id, rarity:rInfo.id, quality:qInfo.id, element:slot==='weapon'?element:'none', setId, atk:slot==='weapon'?finalStat:0, def:slot==='armor'?finalStat:0, enhanceLv:0, failStreak:0 };
+      state.inventory.push(item); hudDirty = true; scheduleSave();
+      document.getElementById('reveal-badge').textContent = `${rInfo.badge} / 品質: ${qInfo.label}`; document.getElementById('reveal-overlimit').textContent = '';
+      const rEl = document.getElementById('reveal-rarity'); rEl.textContent = `[ ${item.rarity} ]`; rEl.className = `tag-${item.rarity}`;
+      document.getElementById('reveal-name').textContent = `${item.name} (${qInfo.label}・${ELEMENTS[item.element].label}属性)`;
+      playSfx('craftOk'); document.getElementById('reveal-stat').textContent = slot === 'weapon' ? `⚔ 攻撃力 +${item.atk}` : `🛡 防御力 +${item.def}`;
+      document.getElementById('craft-reveal').classList.add('open');
+    };
+    document.getElementById('mini-quit').onclick = finish;
+    function tick(now) {
+      if (!miniOpen) return; const dt = Math.min(0.05, (now - miniCtx.last) / 1000); miniCtx.last = now; miniCtx.t += dt;
+      m2.fillStyle = '#0f1420'; m2.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+      miniCtx.spawnT -= dt; if (miniCtx.spawnT <= 0) { miniCtx.spawnT = 0.36; miniCtx.objs.push({ x:18+Math.random()*404, y:-10, spd:155, r:9 }); }
+      miniCtx.score += dt * 38 * miniCtx.mult; document.getElementById('mini-score').textContent = Math.floor(miniCtx.score);
+      px(m2, miniCtx.px-15, 242, 30, 15, '#38bdf8');
+      for (let i = miniCtx.objs.length - 1; i >= 0; i--) {
+        const o = miniCtx.objs[i]; o.y += o.spd * dt; px(m2, o.x-o.r, o.y-o.r, o.r*2, o.r*2, '#fb923c');
+        if (Math.hypot(o.x - miniCtx.px, o.y - 248) < o.r + 13) { finish(); return; }
+        if (o.y > 300) miniCtx.objs.splice(i, 1);
+      }
+      miniRAF = requestAnimationFrame(tick);
+    }
+    miniRAF = requestAnimationFrame(tick);
+  }
+  miniCanvas.addEventListener('pointermove', e => { if (!miniOpen || !miniCtx) return; const r = miniCanvas.getBoundingClientRect(); miniCtx.px = Math.max(16, Math.min(424, (e.clientX - r.left) * (miniCanvas.width / r.width))); });
+  document.getElementById('reveal-ok').onclick = () => document.getElementById('craft-reveal').classList.remove('open');
+
+  let startMode = 'combat', startIdx = 0;
+  const getStartJobs = () => JOBS.filter(j => j.tier === 'base' && j.type === startMode);
+  function renderStartScreen() {
+    document.getElementById('mode-combat').classList.toggle('active', startMode === 'combat');
+    document.getElementById('mode-craft').classList.toggle('active', startMode === 'craft');
+    const list = getStartJobs(); startIdx = ((startIdx % list.length) + list.length) % list.length;
+    const j = list[startIdx];
+    document.getElementById('start-job-svg').innerHTML = makeJobIconSVG(j.id);
+    document.getElementById('start-job-name').textContent = j.name;
+    document.getElementById('start-job-desc').textContent = j.desc;
+  }
+  document.getElementById('mode-combat').onclick = () => { startMode = 'combat'; startIdx = 0; renderStartScreen(); };
+  document.getElementById('mode-craft').onclick = () => { startMode = 'craft'; startIdx = 0; renderStartScreen(); };
+  document.getElementById('start-prev').onclick = () => { startIdx--; renderStartScreen(); };
+  document.getElementById('start-next').onclick = () => { startIdx++; renderStartScreen(); };
+  document.getElementById('start-confirm').onclick = () => {
+    const j = getStartJobs()[startIdx] || JOBS[0]; state.jobId = j.id;
+    craftRoomMode = (j.type === 'craft' && CRAFT_ROOMS[j.id]) ? j.id : null;
+    if (craftRoomMode) { projectiles = []; enemyProjectiles = []; }
+    document.getElementById('start-screen').classList.add('hidden');
+    hudDirty = true; scheduleSave(); showToast(`${j.name} で冒険開始！`);
+  };
+  renderStartScreen();
+
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (miniOpen && miniCtx) { if (e.code==='ArrowLeft'||e.code==='KeyA') miniCtx.px=Math.max(16,miniCtx.px-22); if (e.code==='ArrowRight'||e.code==='KeyD') miniCtx.px=Math.min(424,miniCtx.px+22); return; }
+    if (mb.classList.contains('open')) { if (e.code==='Escape') mb.classList.remove('open'); return; }
+    if (e.code==='Space') { e.preventDefault(); doAttack(); }
+    if (e.code==='KeyF') doHeavyAttack();
+    if (e.code==='KeyE') doParry();
+    if (e.code==='ShiftLeft') doDash(); if (e.code==='KeyJ') doSkill1(); if (e.code==='KeyK') doSkill2(); if (e.code==='KeyQ') usePotion();
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  const stickZone = document.getElementById('stick-zone'), stickKnob = document.getElementById('stick-knob');
+  let stickVec = {x:0,y:0}, stickActive = false;
+  function updateStick(cx, cy) { const r = stickZone.getBoundingClientRect(); let dx = cx-(r.left+r.width/2), dy = cy-(r.top+r.height/2); const maxR = 36, d = Math.hypot(dx,dy); if (d>maxR) { dx=dx/d*maxR; dy=dy/d*maxR; } stickKnob.style.transform = `translate(${dx}px,${dy}px)`; stickVec.x = dx/maxR; stickVec.y = dy/maxR; }
+  stickZone.addEventListener('pointerdown', e => { stickActive=true; stickZone.setPointerCapture(e.pointerId); updateStick(e.clientX,e.clientY); });
+  stickZone.addEventListener('pointermove', e => { if (stickActive) updateStick(e.clientX,e.clientY); });
+  const endStick = () => { stickActive=false; stickVec.x=0; stickVec.y=0; stickKnob.style.transform='translate(0,0)'; };
+  stickZone.addEventListener('pointerup', endStick); stickZone.addEventListener('pointercancel', endStick);
+  document.getElementById('btn-atk').onclick = doAttack; document.getElementById('btn-heavy').onclick = doHeavyAttack;
+  document.getElementById('btn-dash').onclick = doDash; document.getElementById('btn-s1').onclick = doSkill1; document.getElementById('btn-s2').onclick = doSkill2; document.getElementById('btn-pot').onclick = usePotion;
+  document.getElementById('hud-auto-btn').onclick = toggleAutoMode; document.getElementById('btn-auto').onclick = toggleAutoMode;
+  minimap.onclick = () => minimap.classList.toggle('expanded');
+  document.getElementById('btn-next').onclick = () => { if (state.stage < 100) setupStage(state.stage + 1); };
+
+  const mb = document.getElementById('modal-backdrop'), mt = document.getElementById('modal-title'), mbody = document.getElementById('modal-body');
+  document.getElementById('modal-close').onclick = () => mb.classList.remove('open');
+
+  document.getElementById('hud-room-btn').onclick = () => {
+    craftRoomMode = craftRoomMode ? null : (CRAFT_ROOMS[state.jobId] ? state.jobId : 'blacksmith');
+    if (craftRoomMode) { projectiles = []; enemyProjectiles = []; player.lockedTargetId = null; }
+    hudDirty = true;
+    showToast(craftRoomMode ? `🏠 ${CRAFT_ROOMS[craftRoomMode].name}（完全セーフティ・敵なし）へ移動` : 'フィールドへ戻りました');
+  };
+
+  let skillFilterCat = 'すべて', skillSearch = '';
+  function openSkillModal() {
+    const pMult = getSkillPassiveMult();
+    mt.textContent = `斬撃スキルツリー & 所持パッシブ (倍率 ${pMult.toFixed(2)}x)`;
+    const cats = ['すべて', ...RAW_SKILL_GROUPS.map(g => g.cat)];
+    const filtered = SKILLS_CATALOG.filter(s => (skillFilterCat==='すべて'||s.cat===skillFilterCat) && (!skillSearch||s.name.includes(skillSearch))).slice(0,80);
+    const treeHtml = `<div class="craft-predict">⚔ <strong>斬撃スキルツリー</strong>（派生を選んでアクションを変化。所持スキルは1個ごとに微々たるパッシブ補正として自動加算）</div>
+      <div class="tree-grid">${SLASH_TREE.map(n => {
+        const unlocked = state.unlockedTreeNodes.includes(n.id);
+        const canUnlock = !unlocked && (!n.req || state.unlockedTreeNodes.includes(n.req));
+        const active = state.slashBranch === n.id;
+        const cost = n.tier * 110;
+        return `<div class="tree-node ${unlocked?'unlocked':''} ${active?'selected':''}">
+          <div class="tree-tier">TIER ${n.tier}</div>
+          <h4 style="color:${n.color}">${n.name}</h4>
+          <p>${n.desc}</p>
+          ${unlocked
+            ? `<button class="small-btn" data-picktree="${n.id}">${active?'選択中':'この派生を使う'}</button>`
+            : `<button class="small-btn" data-unlocktree="${n.id}" ${!canUnlock?'disabled':''}>${canUnlock?`解放 (${cost}G)`:'前提未解放'}</button>`}
+        </div>`;
+      }).join('')}</div>`;
+    mbody.innerHTML = `${treeHtml}
+      <div class="filter-bar">${cats.map(c=>`<button class="filter-btn ${skillFilterCat===c?'active':''}" data-cat="${c}">${c}</button>`).join('')}<input class="search-input" id="sk-search" placeholder="実績スキル検索..." value="${escAttr(skillSearch)}"></div>
+      <div class="grid-list">${filtered.map(s => {
+        const has = state.unlockedSkills.includes(s.id);
+        return `<div class="card ${has?'active':''}"><h4>${has?'✦':'🔒'} ${s.name}</h4><p>${s.cat} / 所持時 +0.8% 全体パッシブ</p></div>`;
+      }).join('')}</div>`;
+    mbody.querySelectorAll('[data-picktree]').forEach(b=>b.onclick=()=>{state.slashBranch=b.dataset.picktree;hudDirty=true;scheduleSave();showToast('⚔ 斬撃派生を切り替えました');openSkillModal();});
+    mbody.querySelectorAll('[data-unlocktree]').forEach(b=>{
+      b.onclick=()=>{
+        const n=SLASH_TREE.find(x=>x.id===b.dataset.unlocktree); if(!n)return;
+        const cost=n.tier*110; if(state.gold<cost){showToast('ゴールド不足');return;}
+        state.gold-=cost; state.unlockedTreeNodes.push(n.id); state.slashBranch=n.id;
+        hudDirty=true; scheduleSave(); showToast(`✨ ${n.name} を解放！`); openSkillModal();
+      };
+    });
+    mbody.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{skillFilterCat=b.dataset.cat;openSkillModal();});
+    const inp = document.getElementById('sk-search'); if(inp) inp.oninput=e=>{skillSearch=e.target.value.trim();openSkillModal();};
+    mb.classList.add('open');
+  }
+  document.getElementById('btn-skill').onclick = openSkillModal;
+
+  document.getElementById('btn-equip').onclick = () => {
+    const setInfo = hasDawnSet() ? SET_BONUSES.dawn.desc : (hasAegisSet() ? SET_BONUSES.aegis.desc : 'セット効果なし');
+    mt.textContent = `装備 (ATK:${getAtk()} / DEF:${getDef()} / ${setInfo})`;
+    mbody.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px;"><button class="small-btn" id="sell-nr">🗑 未装備のN/Rを一括売却・分解</button></div>
+      <div class="grid-list">${state.inventory.slice(-50).reverse().map(it => {
+        const isEq = it.uid===state.eqWeapon || it.uid===state.eqArmor;
+        const qInfo = QUALITY_TIERS.find(q => q.id === (it.quality || 'normal')) || QUALITY_TIERS[0];
+        const streak = it.failStreak || 0;
+        const rate = Math.min(0.98, Math.max(0.42, 0.90 - (it.enhanceLv||0)*0.07 + streak*0.10));
+        return `<div class="card ${isEq?'active':''}"><h4 class="tag-${it.rarity}">[${it.rarity}] ${it.name} +${it.enhanceLv||0}</h4>
+          <p><span style="color:${qInfo.color}">品質:${qInfo.label}</span> / ${it.slot==='weapon'?`⚔ATK +${it.atk} (${ELEMENTS[it.element||'none'].label}属性)`:`🛡DEF +${it.def}`}<br>セット: ${SET_BONUSES[it.setId||'dawn'].name}</p>
+          <button class="small-btn" data-eq="${it.uid}" ${isEq?'disabled':''}>${isEq?'装備中':'装備'}</button>
+          <button class="small-btn" data-enh="${it.uid}">🔨 強化 (60G・成功率${Math.round(rate*100)}%)</button></div>`;
+      }).join('')}</div>`;
+    document.getElementById('sell-nr').onclick = () => {
+      let sold = 0, gained = 0;
+      state.inventory = state.inventory.filter(it => { const isEq = it.uid===state.eqWeapon||it.uid===state.eqArmor; if(!isEq&&(it.rarity==='N'||it.rarity==='R')){sold++;gained+=(it.rarity==='R'?65:30);return false;} return true; });
+      state.gold += gained; state.materials[0] = (state.materials[0]||0) + sold;
+      hudDirty = true; scheduleSave(); showToast(sold?`💰 ${sold}個分解して +${gained}G＆鉱石+${sold}`:'対象なし'); document.getElementById('btn-equip').click();
+    };
+    mbody.querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{const it=state.inventory.find(i=>i.uid===b.dataset.eq);if(it.slot==='weapon')state.eqWeapon=it.uid;else state.eqArmor=it.uid;hudDirty=true;scheduleSave();document.getElementById('btn-equip').click();});
+    mbody.querySelectorAll('[data-enh]').forEach(b=>{
+      const it=state.inventory.find(i=>i.uid===b.dataset.enh); if(!it||state.gold<60){showToast('ゴールド不足(60G)');return;}
+      state.gold-=60;
+      const streak = it.failStreak || 0;
+      const rate = Math.min(0.98, Math.max(0.42, 0.90 - (it.enhanceLv||0)*0.07 + streak*0.10));
+      if(Math.random() < rate){
+        it.enhanceLv=(it.enhanceLv||0)+1; it.failStreak=0;
+        showToast(`✨ 強化成功！+${it.enhanceLv}`);
+      } else {
+        it.failStreak = streak + 1;
+        if ((it.enhanceLv||0) >= 6) it.enhanceLv--;
+        showToast(`🔥 強化失敗…熱気蓄積(次回+${Math.min(30,(it.failStreak)*10)}%)`);
+      }
+      hudDirty=true; scheduleSave(); document.getElementById('btn-equip').click();
+    });
+    mb.classList.add('open');
+  };
+
+  let craftSlots = [null, null, null], craftSlotKind = 'weapon', craftElement = 'none';
+
+  function openCraftModal() {
+    mt.textContent = `工房（素材組み合わせ / 生産Lv.${state.craftSkillLv}）`;
+    const owned = Object.entries(state.materials).filter(([,v])=>v>0).sort((a,b)=>Number(b[0])-Number(a[0]));
+    const filledMats = craftSlots.map(id => (id !== null && (state.materials[id] || 0) > 0) ? MATERIALS[id] : null);
+    const activeMats = filledMats.filter(Boolean);
+    const bestMat = activeMats.length ? activeMats.reduce((a,b) => b.tier > a.tier ? b : a, activeMats[0]) : null;
+    const upgCost = 130 * state.benchLv;
+
+    mbody.innerHTML = `<div class="craft-predict">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <strong>🧪 素材スロット（クリックで外す）</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="filter-btn ${craftSlotKind==='weapon'?'active':''}" id="craft-kind-w">⚔ 武器</button>
+            <button class="filter-btn ${craftSlotKind==='armor'?'active':''}" id="craft-kind-a">🛡 防具</button>
+            ${Object.entries(ELEMENTS).map(([k,v])=>`<button class="filter-btn ${craftElement===k?'active':''}" data-el="${k}">${v.label}属性</button>`).join('')}
+          </div>
+        </div>
+        <div class="craft-slot-row">${[0,1,2].map(idx => {
+          const m = filledMats[idx];
+          return `<div class="craft-slot ${m?'filled':''}" data-slot="${idx}">${m?`<span class="mat-glyph">◆</span><strong style="color:${m.color}">${m.name}</strong><span>Lv.${m.tier+1}</span>`:`<span>枠${idx+1}</span><span>空き</span>`}</div>`;
+        }).join('')}</div>
+        <div>予想基準: <strong>${bestMat ? `${bestMat.scoreCap} (最高:${bestMat.name})` : '-'}</strong></div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+          <button class="filter-btn active" id="craft-start-btn" ${!activeMats.length?'disabled':''}>🔨 この組み合わせで鍛冶開始</button>
+          <button class="filter-btn" id="craft-auto-fill">✨ おすすめ自動セット</button>
+          <button class="filter-btn" id="craft-clear">クリア</button>
+          <button class="filter-btn" id="quick-pot">🧪 薬+2 (80G)</button>
+          <button class="filter-btn" id="btn-bench-upg">⬆ 作業台強化 (${upgCost}G)</button>
+        </div>
+      </div>
+      <div class="craft-predict">
+        <strong>🏭 工房キュー生産（キュー ${state.craftQueue.length}/5）</strong>
+        <div class="grid-list" style="margin-top:6px;">${WORKSHOP_RECIPES.map(r => {
+          const have = state.materials[r.matId] || 0;
+          return `<div class="card"><h4>${r.name}</h4><p>${r.effect} / ${r.sec}秒<br>必要: ${MATERIALS[r.matId].name} ×${r.matCost} (所持${have})</p><button class="small-btn" data-qrec="${r.id}" ${have<r.matCost||state.craftQueue.length>=5?'disabled':''}>キュー投入</button></div>`;
+        }).join('')}</div>
+      </div>
+      <div class="grid-list">${owned.slice(0,36).map(([id,cnt])=>{
+        const m=MATERIALS[id];
+        const usedInSlots = craftSlots.filter(x=>Number(x)===Number(id)).length;
+        const rem = Math.max(0, cnt - usedInSlots);
+        return `<div class="card ${usedInSlots?'selected':''}"><h4 style="color:${m.color}">[${RARITIES[m.rarityIdx].id}] ${m.name} ×${cnt}</h4><p>${MAT_MEANING[id%10]}</p><button class="small-btn" data-addmat="${id}" ${rem<=0?'disabled':''}>${rem>0?`スロットに追加 (残${rem})`:'投入済'}</button></div>`;
+      }).join('')}</div>`;
+
+    document.getElementById('craft-kind-w').onclick = () => { craftSlotKind='weapon'; openCraftModal(); };
+    document.getElementById('craft-kind-a').onclick = () => { craftSlotKind='armor'; openCraftModal(); };
+    mbody.querySelectorAll('[data-el]').forEach(b=>b.onclick=()=>{ craftElement=b.dataset.el; openCraftModal(); });
+    mbody.querySelectorAll('.craft-slot').forEach(el=>el.onclick=()=>{ const i=Number(el.dataset.slot); craftSlots[i]=null; openCraftModal(); });
+    mbody.querySelectorAll('[data-addmat]').forEach(b=>b.onclick=()=>{
+      const id=Number(b.dataset.addmat); const emptyIdx=craftSlots.findIndex(x=>x===null);
+      if(emptyIdx===-1){ showToast('スロットは最大3つです'); return; }
+      const used=craftSlots.filter(x=>x===id).length;
+      if((state.materials[id]||0)<=used){ showToast('在庫が足りません'); return; }
+      craftSlots[emptyIdx]=id; openCraftModal();
+    });
+    mbody.querySelectorAll('[data-qrec]').forEach(b=>b.onclick=()=>{
+      const r = WORKSHOP_RECIPES.find(x=>x.id===b.dataset.qrec); if(!r||state.craftQueue.length>=5)return;
+      if((state.materials[r.matId]||0)<r.matCost){showToast('素材不足');return;}
+      state.materials[r.matId]-=r.matCost;
+      state.craftQueue.push({ id:r.id, name:r.name, kind:r.kind, remaining:r.sec });
+      hudDirty=true; scheduleSave(); showToast(`🏭 ${r.name} をキューに追加`); openCraftModal();
+    });
+    document.getElementById('craft-auto-fill').onclick = () => {
+      craftSlots = [null, null, null]; let idx = 0;
+      for (const [id, cnt] of owned) { for (let k=0; k<cnt && idx<3; k++) craftSlots[idx++] = Number(id); }
+      openCraftModal();
+    };
+    document.getElementById('craft-clear').onclick = () => { craftSlots=[null,null,null]; openCraftModal(); };
+    document.getElementById('craft-start-btn').onclick = () => {
+      const ids = craftSlots.filter(id => id !== null && (state.materials[id]||0) > 0);
+      if (!ids.length) { showToast('素材を1つ以上選んでください'); return; }
+      for (const id of ids) state.materials[id] = Math.max(0, (state.materials[id]||0) - 1);
+      craftSlots = [null, null, null]; hudDirty=true; scheduleSave(); mb.classList.remove('open');
+      startCraftGame(ids, craftSlotKind, craftElement);
+    };
+    document.getElementById('quick-pot').onclick = () => {
+      if (state.gold < 80) { showToast('80G不足'); return; }
+      state.gold -= 80; state.potions += 2; hudDirty=true; scheduleSave(); showToast('🧪 薬を2個補充！'); openCraftModal();
+    };
+    document.getElementById('btn-bench-upg').onclick = () => {
+      if (state.gold < upgCost) { showToast('ゴールド不足'); return; }
+      state.gold -= upgCost; state.benchLv++; hudDirty=true; scheduleSave(); showToast(`🔨 作業台Lv.${state.benchLv}に強化！`); openCraftModal();
+    };
+    mb.classList.add('open');
+  }
+  document.getElementById('btn-craft').onclick = openCraftModal;
+
+  document.getElementById('btn-job').onclick = () => {
+    mt.textContent = '転職（基本10職＋上位3職）';
+    const renderCards = arr => arr.map(j => {
+      const ok = j.tier!=='high' || (state.stage>=j.reqStage && state.lv>=j.reqLv);
+      return `<div class="card ${state.jobId===j.id?'active':''}"><div class="job-icon-row">${makeJobIconSVG(j.id)}<h4>${j.name}</h4></div><p>${j.desc}</p><button class="small-btn" data-j="${j.id}" ${(!ok||state.jobId===j.id)?'disabled':''}>${state.jobId===j.id?'就労中':(ok?'転職':'未解放')}</button></div>`;
+    }).join('');
+    mbody.innerHTML = `<h4 style="color:#fde047;margin-bottom:6px;">👑 上位職（50F＆Lv.250）</h4><div class="grid-list" style="margin-bottom:10px;">${renderCards(JOBS.filter(j=>j.tier==='high'))}</div><h4 style="color:#38bdf8;margin-bottom:6px;">⚔ 基本職</h4><div class="grid-list">${renderCards(JOBS.filter(j=>j.tier==='base'))}</div>`;
+    mbody.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{state.jobId=b.dataset.j;const nj=getJob();craftRoomMode=(nj.type==='craft'&&CRAFT_ROOMS[nj.id])?nj.id:null;if(craftRoomMode){projectiles=[];enemyProjectiles=[];}hudDirty=true;scheduleSave();mb.classList.remove('open');showToast(`「${nj.name}」に転職！`);});
+    mb.classList.add('open');
+  };
+  document.getElementById('portrait-box').onclick = () => document.getElementById('btn-job').click();
+
+  function updateHUD() {
+    const j = getJob(), isNight = timeOfDay > 0.72 || timeOfDay < 0.16;
+    const wLabel = {clear:'晴',rain:'雨',snow:'雪',fog:'霧'}[weatherType] || '晴';
+    document.getElementById('portrait-box').innerHTML = makeJobIconSVG(j.id);
+    document.getElementById('hud-name').textContent = j.name; document.getElementById('hud-lv').textContent = `Lv.${state.lv}`;
+    document.getElementById('bar-hp').style.width = `${Math.max(0,state.hp/Math.max(1,state.maxHp)*100)}%`; document.getElementById('val-hp').textContent = `${Math.ceil(state.hp)}/${state.maxHp}`;
+    document.getElementById('bar-mp').style.width = `${Math.max(0,state.mp/Math.max(1,state.maxMp)*100)}%`; document.getElementById('val-mp').textContent = `${Math.floor(state.mp)}/${state.maxMp}`;
+    document.getElementById('bar-exp').style.width = `${Math.min(100,state.exp/Math.max(1,state.expNext)*100)}%`; document.getElementById('val-exp-top').textContent = `${state.exp}/${state.expNext}`;
+    document.getElementById('hud-env-label').textContent = craftRoomMode ? `🏠 ${CRAFT_ROOMS[craftRoomMode].name} (SAFE)` : `${isNight?'🌙 夜':'☀ 昼'} / ${wLabel}`;
+    document.getElementById('hud-gold').textContent = `💰${state.gold}G`; document.getElementById('hud-mat').textContent = `素材:${totalMatCount()}個`;
+    document.getElementById('stage-badge').textContent = craftRoomMode ? `工房 · 作業台Lv.${state.benchLv}` : `STAGE ${state.stage} / 100`;
+    const roomBtn = document.getElementById('hud-room-btn');
+    roomBtn.textContent = craftRoomMode ? '外へ出る' : '工房へ';
+    roomBtn.classList.toggle('room-on', Boolean(craftRoomMode));
+    document.getElementById('pot-count').textContent = state.potions;
+    const s1Btn = document.getElementById('btn-s1');
+    s1Btn.classList.toggle('locked', state.lv<5); s1Btn.classList.toggle('aura-on', auraTimer>0);
+    document.getElementById('s1-hint').textContent = state.lv<5?'Lv.5':(auraTimer>0?'解放!':(SKILLS_CATALOG.find(s=>s.id===state.eqSkill1)?.name||'技1'));
+    document.getElementById('aura-pill').classList.toggle('active', auraTimer>0 && !craftRoomMode);
+    const cHud = document.getElementById('combo-hud'); if(cHud){ cHud.style.display = (comboCount>=2 && !craftRoomMode)?'block':'none'; cHud.textContent = `COMBO x${comboCount}`; }
+    document.getElementById('btn-s2').classList.toggle('locked', state.lv<12); document.getElementById('s2-hint').textContent = state.lv<12?'Lv.12':(SKILLS_CATALOG.find(s=>s.id===state.eqSkill2)?.name||'技2');
+    const qHud = document.getElementById('workshop-queue-hud');
+    const showQ = Boolean(craftRoomMode) || state.craftQueue.length > 0 || state.workshopHasteT > 0 || state.workshopBaneT > 0;
+    qHud.classList.toggle('active', showQ);
+    if (showQ) {
+      const cur = state.craftQueue[0];
+      const buffs = [state.workshopHasteT>0?`砥石${Math.ceil(state.workshopHasteT)}s`:'', state.workshopBaneT>0?`霊薬${Math.ceil(state.workshopBaneT)}s`:''].filter(Boolean).join(' / ');
+      qHud.innerHTML = `<div>🏭 キュー: ${state.craftQueue.length}/5 ${cur?`(${cur.name} ${cur.remaining.toFixed(1)}s)`:''}</div>${buffs?`<div style="color:#5eead4;margin-top:2px;">バフ: ${buffs}</div>`:''}`;
+    }
+    if (craftRoomMode) {
+      document.getElementById('quest-banner').textContent = `🛡 セーフティ工房（敵なし） | 作業台Lv.${state.benchLv} / 生産Lv.${state.craftSkillLv}`;
+    } else {
+      document.getElementById('quest-banner').textContent = state.bossCleared ? `🎉 STAGE ${state.stage} クリア！「次へ▶」` : (state.bossSpawned ? '⚔ 中央BOSSを倒せ！' : `封印:${state.seals.filter(Boolean).length}/3 | 適正Lv.${state.stage*5}`);
+    }
+  }
+  function updateCd(id, cur) { const ov=document.getElementById('cd-'+id), tx=document.getElementById('cdt-'+id); if(cur>0){ov.style.background='rgba(0,0,0,0.65)';tx.textContent=cur.toFixed(1);}else{ov.style.background='none';tx.textContent='';} }
+
+  try {
+    setupStage(state.stage);
+    if (state.lastSaveTs && state.craftQueue.length) {
+      const offlineSec = Math.min(3600, Math.max(0, (Date.now() - state.lastSaveTs) / 1000));
+      if (offlineSec > 1) applyWorkshopProgress(offlineSec);
+    }
+    updateHUD();
+  } catch(e) { state = defaultState(); setupStage(1); updateHUD(); }
+
+  let last = performance.now(), hudAccum = 0;
+  function loop(now) {
+    try {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; worldTime += dt;
+      if (!miniOpen) { if (hitstop > 0) hitstop -= dt; else update(dt); hudAccum += dt; if (hudDirty && hudAccum >= 0.12) { hudDirty = false; hudAccum = 0; updateHUD(); } }
+      render();
+    } catch(e) { hitstop = 0; shake = 0; player.atkCd = 0; player.atkBufferT = 0; }
+    requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    applyWorkshopProgress(dt);
+    timeOfDay = (timeOfDay + dt * 0.008) % 1.0;
+    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+    if (buffTimer > 0) buffTimer = Math.max(0, buffTimer - dt);
+    if (auraTimer > 0) { auraTimer = Math.max(0, auraTimer - dt); hudDirty = true; }
+    if (parryBuffT > 0) parryBuffT = Math.max(0, parryBuffT - dt);
+    if (comboTimer > 0) { comboTimer = Math.max(0, comboTimer - dt); if (comboTimer === 0) comboCount = 0; }
+
+    if (player.atkCd > 0) player.atkCd = Math.max(0, player.atkCd - dt);
+    if (player.atkBufferT > 0) { player.atkBufferT = Math.max(0, player.atkBufferT - dt); if (player.atkCd <= 0 && !craftRoomMode) doAttack(); }
+    if (player.atkAnim > 0) player.atkAnim = Math.max(0, player.atkAnim - dt);
+    if (player.heavyAnim > 0) player.heavyAnim = Math.max(0, player.heavyAnim - dt);
+    if (player.parryWindow > 0) player.parryWindow = Math.max(0, player.parryWindow - dt);
+    if (player.comboResetT > 0) { player.comboResetT -= dt; if (player.comboResetT <= 0) { player.comboStep = 0; document.getElementById('combo-hint').textContent = '[Space]'; } }
+    if (player.dashT > 0) player.dashT -= dt; if (player.invuln > 0) player.invuln -= dt; if (player.flash > 0) player.flash -= dt;
+    player.cdDash = Math.max(0, player.cdDash - dt); player.heavyCd = Math.max(0, player.heavyCd - dt); player.parryCd = Math.max(0, player.parryCd - dt);
+    player.cdS1 = Math.max(0, player.cdS1 - dt); player.cdS2 = Math.max(0, player.cdS2 - dt);
+    const mpBonus = getChar().id === 'c_selene' ? 1.35 : 1.0;
+    state.mp = Math.min(state.maxMp, state.mp + 3.1 * mpBonus * dt);
+
+    idleRegenTimer += dt;
+    if (idleRegenTimer >= 25) {
+      regenAccum += dt;
+      if (regenAccum >= 1.0) {
+        regenAccum -= 1.0;
+        const healHp = Math.max(1, Math.round(state.maxHp * 0.04));
+        if (state.hp < state.maxHp || state.mp < state.maxMp) { state.hp = Math.min(state.maxHp, state.hp + healHp); state.mp = Math.min(state.maxMp, state.mp + Math.max(1, Math.round(state.maxMp * 0.06))); hudDirty = true; }
+      }
+    }
+
+    for (let i = decals.length - 1; i >= 0; i--) { decals[i].life -= dt; if (decals[i].life <= 0) decals.splice(i, 1); }
+    for (const lf of leaves) { lf.x += lf.vx * dt; lf.y += lf.vy * dt; if (lf.y > WORLD_H) lf.y = 0; if (lf.x < 0) lf.x = WORLD_W; }
+    for (const wd of weatherDrops) { wd.x -= (weatherType==='rain'?60:20)*dt; wd.y += wd.spd*dt; if(wd.y>CANVAS_H){wd.y=-10;wd.x=Math.random()*CANVAS_W;} if(wd.x<0)wd.x=CANVAS_W; }
+
+    let ix = stickVec.x, iy = stickVec.y;
+    if (keys['KeyW']||keys['ArrowUp']) iy-=1; if (keys['KeyS']||keys['ArrowDown']) iy+=1; if (keys['KeyA']||keys['ArrowLeft']) ix-=1; if (keys['KeyD']||keys['ArrowRight']) ix+=1;
+
+    if (craftRoomMode) {
+      const len = Math.hypot(ix, iy);
+      if (len > 0.05) { ix/=Math.max(1,len); iy/=Math.max(1,len); player.dirX=ix/Math.hypot(ix,iy); player.dirY=iy/Math.max(1,len); player.walkT+=dt; } else player.walkT=0;
+      const spd = 210 * (player.dashT>0?2.0:1);
+      player.x = Math.max(120, Math.min(WORLD_W-120, player.x + ix*spd*dt));
+      player.y = Math.max(120, Math.min(WORLD_H-120, player.y + iy*spd*dt));
+      updateCd('dash',player.cdDash); updateCd('heavy',player.heavyCd); updateCd('s1',player.cdS1); updateCd('s2',player.cdS2);
+      return;
+    }
+
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i]; pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
+      let hitAny = false;
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.r + 12) {
+          damageEnemiesAndProps(pr.x, pr.y, pr.kind==='magic'?48:(pr.kind==='wave'?42:26), pr.mult||1.0, { isSkill:pr.kind==='magic'||pr.kind==='wave', kbForce:150, stunSec:0.32 });
+          hitAny = true; if (!pr.pierce) break;
+        }
+      }
+      if ((hitAny && !pr.pierce) || pr.life <= 0) projectiles.splice(i, 1);
+    }
+
+    for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = enemyProjectiles[i]; ep.x += ep.vx * dt; ep.y += ep.vy * dt; ep.life -= dt;
+      if (Math.hypot(ep.x - player.x, ep.y - player.y) <= ep.r + 14) {
+        if (player.parryWindow > 0) {
+          const pMult = hasAegisSet() ? 2.8 : 2.2;
+          parryBuffT = 4.0;
+          damageEnemiesAndProps(player.x, player.y, 96, pMult, { isSkill:true, kbForce:280, stunSec:0.9, reaction:'KNOCKBACK' });
+          addPopup(player.x, player.y - 34, 'PARRY! +ATK', '#38bdf8', 18); enemyProjectiles.splice(i, 1); continue;
+        }
+        if (player.invuln <= 0) {
+          const dmg = Math.max(1, ep.dmg - getDef()); state.hp -= dmg; player.flash = 0.2; shake = 6;
+          addPopup(player.x, player.y - 24, `-${dmg}`, '#fb7185', 16);
+          if (state.hp <= 0) { state.hp = state.maxHp; player.x = BASE_X; player.y = BASE_Y + 95; showToast('拠点へ帰還'); }
+          hudDirty = true;
+        }
+        enemyProjectiles.splice(i, 1); continue;
+      }
+      if (ep.life <= 0) enemyProjectiles.splice(i, 1);
+    }
+
+    const gap = getLevelGapFactor();
+    const spawnInterval = Math.max(1.05, 2.30 / gap);
+    spawnTimer += dt; if (spawnTimer >= spawnInterval) { spawnTimer = 0; spawnNaturalEnemy(); }
+
+    let locked = enemies.find(e => e.uid === player.lockedTargetId) || null;
+    if (!locked) {
+      let bestD = 520;
+      for (const e of enemies) { const d = Math.hypot(e.x-player.x, e.y-player.y); if (d < bestD) { bestD = d; locked = e; } }
+      player.lockedTargetId = locked ? locked.uid : null;
+    }
+
+    if (autoMode && !miniOpen) {
+      if (state.hp < state.maxHp * 0.45 && state.potions > 0) usePotion();
+      const unsealed = seals.find(s => !state.seals[s.id]);
+      if (locked) {
+        const dx = locked.x-player.x, dy = locked.y-player.y, d = Math.hypot(dx,dy)||1;
+        player.dirX = dx/d; player.dirY = dy/d;
+        if (d > ((getJob().weapon==='bow'||getJob().weapon==='staff')?130:46)) { ix = dx/d; iy = dy/d; }
+        if (d < 230) { doAttack(); if (d < 110 && player.heavyCd <= 0) doHeavyAttack(); if (state.lv>=5&&auraTimer<=0&&player.cdS1<=0&&state.mp>=14) doSkill1(); }
+
+      } else if (unsealed) { const dx = unsealed.x-player.x, dy = unsealed.y-player.y, d = Math.hypot(dx,dy)||1; ix = dx/d; iy = dy/d; }
+      else if (state.bossCleared && state.stage < 100 && state.pendingAugments <= 0) { autoDecisionTimer += dt; if (autoDecisionTimer > 1.2) { autoDecisionTimer = 0; setupStage(state.stage + 1); } }
+    }
+
+    const len = Math.hypot(ix, iy);
+    if (len > 0.05) { ix/=Math.max(1,len); iy/=Math.max(1,len); player.dirX=ix/Math.hypot(ix,iy); player.dirY=iy/Math.max(1,len); player.walkT+=dt; } else player.walkT=0;
+    const spdMul = 1 + Math.min(0.36, getAugCount('aug_break') * 0.12);
+    const spd = (getJob().id==='bow'?255:220) * spdMul * (player.dashT>0?2.3:1);
+    const nx = Math.max(24, Math.min(WORLD_W-24, player.x + (player.dashT>0?player.dirX:ix)*spd*dt));
+    const ny = Math.max(24, Math.min(WORLD_H-24, player.y + (player.dashT>0?player.dirY:iy)*spd*dt));
+    if (!props.some(p => Math.hypot(p.x-nx, p.y-ny) < p.r+12)) {
+      player.stepDist += Math.hypot(nx - player.x, ny - player.y);
+      player.x = nx; player.y = ny;
+      if (player.stepDist > 34) { player.stepDist = 0; addDecal('foot', player.x, player.y + 14); }
+    }
+    seals.forEach(s => {
+      if(!state.seals[s.id]&&Math.hypot(player.x-s.x,player.y-s.y)<s.r+24){
+        state.seals[s.id]=true; playSfx('seal');
+        showToast(`✨ 封印 ${state.seals.filter(Boolean).length}/3 解除！`);
+        if(state.seals.every(Boolean)){ state.pendingAugments = 0; spawnCenterBoss();  }
+        hudDirty=true; scheduleSave();
+      }
+    });
+    for (let i = chests.length - 1; i >= 0; i--) {
+      const ch = chests[i];
+      if (!state.chestsOpened.includes(ch.id) && Math.hypot(player.x-ch.x, player.y-ch.y) < 34) {
+        state.chestsOpened.push(ch.id); state.gold += 200; state.materials[Math.min(99, state.stage+4)] = (state.materials[Math.min(99, state.stage+4)]||0)+2;
+        chests.splice(i, 1); hudDirty=true; scheduleSave(); showToast(`🎁 ${ch.label}発見！+200G＆レア素材！`);
+      }
+    }
+
+    for (let i = summons.length - 1; i >= 0; i--) {
+      const sm = summons[i]; sm.life -= dt; sm.cd -= dt; const target = enemies[0];
+      if (target) { const dx=target.x-sm.x, dy=target.y-sm.y, d=Math.hypot(dx,dy)||1; sm.x+=dx/d*190*dt; sm.y+=dy/d*190*dt; if(sm.cd<=0&&d<64){sm.cd=0.85;damageEnemiesAndProps(sm.x,sm.y,40,0.8,{kbForce:90});} }
+      if (sm.life <= 0) summons.splice(i, 1);
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.flash>0) e.flash-=dt; if (e.cd>0) e.cd-=dt; if (e.breakT>0) e.breakT=Math.max(0,e.breakT-dt); if (e.stunT>0) { e.stunT-=dt; continue; }
+      if (e.vx||e.vy) { e.x=Math.max(30,Math.min(WORLD_W-30,e.x+e.vx*dt)); e.y=Math.max(30,Math.min(WORLD_H-30,e.y+e.vy*dt)); e.vx*=Math.pow(0.04,dt); e.vy*=Math.pow(0.04,dt); }
+      const eSpd = e.spd * (e.slowT>0?0.55:1); if (e.slowT>0) e.slowT-=dt;
+      if (e.trait==='heal') { e.healCd-=dt; if(e.healCd<=0&&e.hp<e.maxHp){e.healCd=4.8;e.hp=Math.min(e.maxHp,e.hp+Math.round(e.maxHp*0.10));addPopup(e.x,e.y-24,'HEAL','#4ade80',12);} }
+      if (e.trait==='summon'&&Math.random()<0.002&&enemies.length<24) spawnNaturalEnemy();
+      const dx = player.x-e.x, dy = player.y-e.y, d = Math.hypot(dx,dy)||1;
+
+      if (e.isMiniBoss) {
+        e.orbitAngle = (e.orbitAngle||0) + dt*0.72;
+        e.x += (e.anchorX+Math.cos(e.orbitAngle)*86 - e.x)*Math.min(1,dt*2.5);
+        e.y += (e.anchorY+Math.sin(e.orbitAngle)*86 - e.y)*Math.min(1,dt*2.5);
+        if (d < 420 && e.cd <= 0) {
+          e.cd = 2.4; const ang = Math.atan2(dy,dx);
+          for (let k=-1;k<=1;k++) enemyProjectiles.push({x:e.x,y:e.y,vx:Math.cos(ang+k*0.24)*230,vy:Math.sin(ang+k*0.24)*230,r:7,dmg:e.atk,life:2.2,color:'#fb7185'});
+        }
+      } else if (e.trait==='flee' && d < 170) {
+        e.x = Math.max(40,Math.min(WORLD_W-40,e.x-dx/d*eSpd*dt)); e.y = Math.max(40,Math.min(WORLD_H-40,e.y-dy/d*eSpd*dt));
+      } else if (d < (e.isBoss?540:340) && d > e.r+12) {
+        e.x += dx/d*eSpd*dt; e.y += dy/d*eSpd*dt;
+        if (!e.isBoss && !e.isMiniBoss && d < 320 && e.cd <= 0 && Math.random() < 0.35) {
+          e.cd = 2.4; const ang = Math.atan2(dy,dx);
+          if (e.shape === 'dragon' || e.shape === 'mech') {
+            for (let k=-1;k<=1;k++) enemyProjectiles.push({x:e.x,y:e.y,vx:Math.cos(ang+k*0.25)*240,vy:Math.sin(ang+k*0.25)*240,r:7,dmg:e.atk,life:2.0,color:'#fb923c'});
+          } else { e.vx = dx/d*290; e.vy = dy/d*290; }
+        }
+        if (e.isBoss && d < 460 && e.cd <= 0) {
+          e.cd = e.phase === 2 ? 1.40 : 2.05; e.patternIdx = (e.patternIdx + 1) % 3;
+          const ang = Math.atan2(dy,dx);
+          if (e.patternIdx === 0) {
+            for (let k=-2;k<=2;k++) enemyProjectiles.push({x:e.x,y:e.y,vx:Math.cos(ang+k*0.22)*265,vy:Math.sin(ang+k*0.22)*265,r:8,dmg:e.atk,life:2.5,color:'#fbbf24'});
+          } else if (e.patternIdx === 1) {
+            for (let k=0;k<8;k++){const a=k*Math.PI/4+worldTime;enemyProjectiles.push({x:e.x,y:e.y,vx:Math.cos(a)*220,vy:Math.sin(a)*220,r:7,dmg:e.atk,life:2.4,color:'#c084fc'});}
+          } else { e.vx = dx/d*420; e.vy = dy/d*420; }
+        }
+      }
+      if (d <= e.r+18 && e.cd <= 0 && player.invuln <= 0) {
+        e.cd = 1.05; const dmg = Math.max(1, e.atk - getDef()); state.hp -= dmg; player.flash = 0.2; shake = 6;
+        addPopup(player.x, player.y-24, `-${dmg}`, '#ff4d6d', 16);
+        if (state.hp <= 0) { state.hp = state.maxHp; player.x = BASE_X; player.y = BASE_Y + 95; showToast('拠点へ帰還'); }
+        hudDirty = true;
+      }
+    }
+    for (let i=popups.length-1;i>=0;i--){popups[i].y+=popups[i].vy*dt;popups[i].life-=dt;if(popups[i].life<=0)popups.splice(i,1);}
+    for (let i=slashes.length-1;i>=0;i--){slashes[i].life-=dt;if(slashes[i].life<=0)slashes.splice(i,1);}
+    for (let i=particles.length-1;i>=0;i--){particles[i].x+=particles[i].vx*dt;particles[i].y+=particles[i].vy*dt;particles[i].life-=dt;if(particles[i].life<=0)particles.splice(i,1);}
+    updateCd('dash',player.cdDash); updateCd('heavy',player.heavyCd); updateCd('s1',player.cdS1); updateCd('s2',player.cdS2);
+  }
+
+  function render() {
+    const th = getTheme(state.stage);
+    const camX = Math.max(0,Math.min(WORLD_W-CANVAS_W,player.x-CANVAS_W/2)) + (shake?(Math.random()-0.5)*shake:0);
+    const camY = Math.max(0,Math.min(WORLD_H-CANVAS_H,player.y-CANVAS_H/2)) + (shake?(Math.random()-0.5)*shake:0);
+    ctx.fillStyle = th.primaryB; ctx.fillRect(0,0,CANVAS_W,CANVAS_H); ctx.save(); ctx.translate(-Math.floor(camX),-Math.floor(camY));
+
+    if (craftRoomMode && CRAFT_ROOMS[craftRoomMode]) {
+      const rm = CRAFT_ROOMS[craftRoomMode], step = 12;
+      ctx.fillStyle = rm.bg; ctx.fillRect(camX,camY,CANVAS_W,CANVAS_H);
+      for (let y=Math.floor(camY/step)*step; y<camY+CANVAS_H+step; y+=step) for (let x=Math.floor(camX/step)*step; x<camX+CANVAS_W+step; x+=step) px(ctx,x,y,step,step,((x/step+y/step)%2===0)?rm.floorA:rm.floorB);
+      px(ctx, BASE_X-90, BASE_Y+20, 180, 46, '#1e293b'); ctx.strokeStyle = rm.accent; ctx.strokeRect(BASE_X-90, BASE_Y+20, 180, 46);
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillText(`${rm.bench} (Lv.${state.benchLv})`, BASE_X, BASE_Y+48);
+      px(ctx,player.x-68,player.y-78,136,24,'#111827'); ctx.strokeStyle=rm.accent; ctx.strokeRect(player.x-68,player.y-78,136,24);
+      ctx.fillStyle='#fff'; ctx.font='bold 11px monospace'; ctx.textAlign='center'; ctx.fillText(`${rm.name} / SAFE`,player.x,player.y-62);
+    } else {
+      const step = 12;
+      for (let y=Math.floor(camY/step)*step; y<camY+CANVAS_H+step; y+=step) for (let x=Math.floor(camX/step)*step; x<camX+CANVAS_W+step; x+=step) {
+        const b = getMicroBiome(x,y); ctx.fillStyle = biomeColor(b, ((x/step+y/step)%2===0), th); ctx.fillRect(x,y,step,step);
+        if (b==='grass' && ((x*7+y*13)%96===0)) { const sway = Math.round(Math.sin(worldTime*4+x*0.05)*3); px(ctx,x+sway,y-4,4,8,'#4ade80'); }
+        if (b==='water' && ((x+y)%48===0)) { const wr = 6 + ((worldTime*18)%10); drawPixelCircleOutline(ctx,x+6,y+6,wr,'rgba(224,242,254,0.45)',2); }
+      }
+      drawPixelCircleOutline(ctx,BASE_X,BASE_Y,155,'rgba(253,224,71,0.55)',4);
+      CAMP_HOUSES.forEach(h => {
+        px(ctx,h.x,h.y,h.w,h.h,h.wall); ctx.fillStyle=h.roof; ctx.beginPath(); ctx.moveTo(h.x-6,h.y); ctx.lineTo(h.x+h.w/2,h.y-24); ctx.lineTo(h.x+h.w+6,h.y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle='#fde047'; ctx.font='bold 10px monospace'; ctx.textAlign='center'; ctx.fillText(h.label,h.x+h.w/2,h.y-28);
+      });
+    }
+
+    decals.forEach(d => {
+      if (d.kind === 'foot') px(ctx, d.x-3, d.y-2, 6, 4, 'rgba(30,20,10,0.28)');
+      else { ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.angle); px(ctx, -14, -2, 28, 4, d.color); ctx.restore(); }
+    });
+
+    if (!craftRoomMode) {
+      chests.forEach(ch => { if(!state.chestsOpened.includes(ch.id)){ px(ctx,ch.x-12,ch.y-10,24,18,'#92400e'); px(ctx,ch.x-12,ch.y-10,24,6,'#fbbf24'); } });
+      drawPixelCircleOutline(ctx,WORLD_W/2,WORLD_H/2,150,state.bossSpawned?'#fb7185':'rgba(240,192,96,0.35)',6);
+      seals.forEach(s => { const y = s.y + Math.sin(worldTime*3+s.id)*4; px(ctx,s.x-10,y-14,20,28,state.seals[s.id]?'#2ec4b6':th.seal); drawPixelCircleOutline(ctx,s.x,s.y,s.r,'#fde047',3); });
+      props.forEach(p => { if(p.type==='tree'){const sway=Math.sin(worldTime*2.5+p.x*0.02)*3;px(ctx,p.x-5,p.y-2,10,18,'#5c3a21');px(ctx,p.x-18+sway,p.y-30,36,24,'#1f7a48');}else{px(ctx,p.x-18,p.y-12,36,24,'#64748b');} });
+    }
+    leaves.forEach(lf => px(ctx,lf.x,lf.y,5,4,'#84cc16'));
+
+    const drawList = [
+      ...(craftRoomMode ? [] : enemies.map(e => ({ y:e.y, draw:() => {
+        const r = e.r, col = e.flash>0?'#fff':(e.stunT>0?'#fde047':(e.slowT>0?'#38bdf8':e.baseColor));
+        const bob = Math.round(Math.sin(worldTime*7 + e.uid)*2.5);
+        if (e.uid === player.lockedTargetId) drawPixelCircleOutline(ctx,e.x,e.y,r+10,'rgba(250,204,21,0.75)',3);
+        px(ctx, e.x-r*0.75, e.y+r*0.65, r*1.5, 6, 'rgba(0,0,0,0.35)');
+        drawPixelCircleOutline(ctx, e.x, e.y-r*0.15+bob, r*0.82, col, 6);
+        px(ctx, e.x-r*0.55, e.y-r*0.6+bob, r*1.1, r*0.95, col);
+        px(ctx, e.x-6, e.y-r*0.35+bob, 4, 5, '#fef08a'); px(ctx, e.x+3, e.y-r*0.35+bob, 4, 5, '#fef08a');
+        // 敵識別マーカー（赤枠）
+        drawPixelCircleOutline(ctx,e.x,e.y+r*0.5,r*0.75,e.isBoss?'#f43f5e':'rgba(239,68,68,0.55)',2);
+        px(ctx,e.x-r,e.y-r-11,r*2,5,'#000'); px(ctx,e.x-r,e.y-r-11,(r*2)*Math.max(0,e.hp/e.maxHp),5,e.isBoss?'#fb7185':'#e63946');
+        if((e.brk||0)>0||e.breakT>0){ px(ctx,e.x-r,e.y-r-5,r*2,3,'#0f172a'); px(ctx,e.x-r,e.y-r-5,(r*2)*(e.breakT>0?(e.breakT/3.2):Math.min(1,(e.brk||0)/(e.maxBrk||50))),3,e.breakT>0?'#38bdf8':'#facc15'); }
+        ctx.font='bold 10px monospace'; ctx.textAlign='center'; ctx.fillStyle='#f8fafc'; ctx.fillText(e.name,e.x,e.y-r-18);
+      }}))),
+      { y:player.y, draw:() => {
+        const j = getJob(), bob = Math.round(Math.sin(worldTime*9)*2);
+        if (auraTimer > 0 && !craftRoomMode) drawPixelCircleOutline(ctx,player.x,player.y,28+Math.sin(worldTime*14)*4,'#e879f9',4);
+        if (parryBuffT > 0 && !craftRoomMode) drawPixelCircleOutline(ctx,player.x,player.y,22,'#38bdf8',3);
+        // 味方識別リング＆剣の振り下ろし描画
+        drawPixelCircleOutline(ctx,player.x,player.y+10,16,'rgba(56,189,248,0.65)',2);
+        px(ctx,player.x-12,player.y-10+bob,24,24,j.cape); px(ctx,player.x-10,player.y-9+bob,20,16,player.flash>0?'#ff4d6d':j.armor);
+        px(ctx,player.x-8,player.y-23+bob,16,14,'#f2d3b1'); px(ctx,player.x-9,player.y-27+bob,18,7,j.hair);
+        if (!craftRoomMode) {
+          const baseAng = Math.atan2(player.dirY, player.dirX);
+          const swingProg = player.atkAnim > 0 ? (1 - player.atkAnim / 0.16) : 0;
+          const bladeAng = player.atkAnim > 0 ? (baseAng - 1.1 + swingProg * 2.2) : (baseAng - 0.55);
+          ctx.save(); ctx.translate(player.x, player.y - 4 + bob); ctx.rotate(bladeAng);
+          px(ctx, 6, -2, 20, 4, '#f8fafc');
+          px(ctx, 4, -6, 4, 12, '#f59e0b');
+          ctx.restore();
+        }
+      }}
+    ].sort((a,b)=>a.y-b.y);
+    drawList.forEach(d=>d.draw());
+
+    if (!craftRoomMode) {
+      projectiles.forEach(pr => {
+        if (pr.kind === 'wave') drawPixelArc(ctx, pr.x, pr.y, 24, pr.angle - 0.95, pr.angle + 0.95, pr.color, 6, 0.16);
+        else px(ctx,pr.x-5,pr.y-5,10,10,pr.color);
+      });
+      enemyProjectiles.forEach(ep => px(ctx,ep.x-ep.r,ep.y-ep.r,ep.r*2,ep.r*2,ep.color));
+      slashes.forEach(s => {
+        ctx.save(); ctx.globalAlpha = Math.max(0, s.life * 4.2);
+        if (s.circle) drawPixelCircleOutline(ctx,s.x,s.y,s.r,s.color,6);
+        else drawPixelArc(ctx,s.x,s.y,s.r,Math.min(s.startA,s.endA),Math.max(s.startA,s.endA),s.color,s.width||10,0.12);
+        ctx.restore();
+      });
+    }
+    particles.forEach(p => px(ctx,p.x-3,p.y-3,6,6,p.color));
+    ctx.textAlign='center'; popups.forEach(p=>{ctx.font=`bold ${p.size}px monospace`;ctx.fillStyle='#000';ctx.fillText(p.text,p.x+2,p.y+2);ctx.fillStyle=p.color;ctx.fillText(p.text,p.x,p.y);});
+    ctx.restore();
+
+    const isNight = timeOfDay > 0.72 || timeOfDay < 0.16;
+    if (isNight && !craftRoomMode) { ctx.fillStyle = 'rgba(10,18,45,0.34)'; ctx.fillRect(0,0,CANVAS_W,CANVAS_H); }
+    if (weatherType === 'fog' && !craftRoomMode) { ctx.fillStyle = 'rgba(203,213,225,0.16)'; ctx.fillRect(0,0,CANVAS_W,CANVAS_H); }
+    if ((weatherType === 'rain' || weatherType === 'snow') && !craftRoomMode) {
+      weatherDrops.forEach(wd => px(ctx,wd.x,wd.y,weatherType==='rain'?2:5,weatherType==='rain'?8:5,weatherType==='rain'?'#93c5fd':'#f8fafc'));
+    }
+
+    mctx.fillStyle='#0a0e18'; mctx.fillRect(0,0,minimap.width,minimap.height);
+    const msx=minimap.width/WORLD_W, msy=minimap.height/WORLD_H;
+    mctx.fillStyle='#fde047'; mctx.fillRect(BASE_X*msx-2,BASE_Y*msy-2,4,4);
+    if (!craftRoomMode) {
+      seals.forEach(s=>{mctx.fillStyle=state.seals[s.id]?'#2ec4b6':th.seal;mctx.fillRect(s.x*msx-2,s.y*msy-2,4,4);});
+      enemies.forEach(e=>{mctx.fillStyle=e.isBoss?'#fb7185':(e.isMiniBoss?'#fb923c':'#e2e8f0');mctx.fillRect(e.x*msx-1.5,e.y*msy-1.5,e.isBoss?5:3,e.isBoss?5:3);});
+    }
+    mctx.fillStyle='#38bdf8'; mctx.fillRect(player.x*msx-2,player.y*msy-2,4,4);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
